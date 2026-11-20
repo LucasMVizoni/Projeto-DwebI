@@ -1,0 +1,138 @@
+/*  cores (tema claro padrão) */
+:root {
+  --bg-page: #ecedf2;
+  --bg-header: #d9d9d9;
+  --text: #0a0a28;
+  --btn-bg: #1d1f4d;
+  --btn-text: #e0e0e6;
+  --focus: #4b4fd6;
+  --font-logo: 'Antonio', 'Arial Narrow', sans-serif;
+  --font-body: 'Ubuntu', system-ui, sans-serif;
+}
+
+/* Tema escuro */
+:root[data-theme="dark"] {
+  --bg-page: #11122f;
+  --bg-header: #080a28;
+  --text: #e0e0e6;
+  --btn-bg: #1d1f4d;
+  --btn-text: #e0e0e6;
+  --focus: #8a8dff;
+}
+
+* { box-sizing: border-box; }
+
+html { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg-page);
+  color: var(--text);
+  font-family: var(--font-body);
+  transition: background-color .25s, color .25s;
+}
+
+/*  Header */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 2.5rem;
+  padding: 1.5rem 1.75rem;
+  background: var(--bg-header);
+  transition: background-color .25s;
+}
+
+.logo {
+  font-family: var(--font-logo);
+  font-size: 2.6rem;
+  line-height: 1;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.nav {
+  display: flex;
+  gap: 1.1rem;
+  flex-wrap: wrap;
+}
+
+.nav a {
+  font-size: 1.25rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* Botão de login */
+.login-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .9rem;
+  padding: .65rem 1.5rem;
+  background: var(--btn-bg);
+  color: var(--btn-text);
+  border-radius: 1rem;
+  font-size: 1.3rem;
+  text-decoration: none;
+  transition: filter .2s;
+}
+
+.login-btn:hover { filter: brightness(1.2); }
+
+/* Alternador de tema */
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.theme-toggle:hover { background: rgba(128, 128, 160, .2); }
+
+/* No tema escuro mostra o sol (para ir ao claro); no claro, a lua */
+.icon-sun  { display: none; }
+.icon-moon { display: block; }
+:root[data-theme="dark"] .icon-sun  { display: block; }
+:root[data-theme="dark"] .icon-moon { display: none; }
+
+/*  Acessibilidade: foco visível */
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: .5rem;
+}
+
+main { padding: 2rem 1.75rem; }
+
+/* Responsivo */
+@media (max-width: 900px) {
+  .header { flex-wrap: wrap; gap: 1rem 1.5rem; }
+  .nav { order: 3; width: 100%; }
+  .logo { font-size: 2.1rem; }
+}
+
+@media (max-width: 480px) {
+  .header { padding: 1rem; }
+  .login-btn { padding: .5rem 1rem; font-size: 1.1rem; }
+  .login-btn svg { width: 24px; height: 24px; }
+}
