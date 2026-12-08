@@ -1,4 +1,3 @@
-
 const botaoTema = document.getElementById('theme-toggle');
 
 botaoTema.addEventListener('click', () => {
@@ -9,6 +8,40 @@ botaoTema.addEventListener('click', () => {
   try {
     localStorage.setItem('tema', novo);
   } catch (e) {
-    
+    // sem localStorage: o tema vale só nesta visita
   }
+});
+
+// Sessão: pergunta ao servidor quem está logado (o cookie vai sozinho).
+// Resolve com o usuário, ou null se não houver login.
+async function carregarSessao() {
+  try {
+    const resposta = await fetch('/api/auth/me');
+    return resposta.ok ? await resposta.json() : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Outros scripts (como o auth.js) esperam por esta promessa
+window.sessaoPromise = carregarSessao();
+
+// Se houver usuário logado, o botão LOGIN mostra o nome e aparece "sair"
+window.sessaoPromise.then((usuario) => {
+  if (!usuario) return;
+
+  const botaoLogin = document.getElementById('login-btn');
+  botaoLogin.querySelector('span').textContent = usuario.nome.split(' ')[0];
+  botaoLogin.removeAttribute('href');
+  botaoLogin.classList.add('logado');
+
+  const botaoSair = document.createElement('button');
+  botaoSair.type = 'button';
+  botaoSair.className = 'logout-btn';
+  botaoSair.textContent = 'sair';
+  botaoSair.addEventListener('click', async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    window.location.href = '/';
+  });
+  botaoLogin.after(botaoSair);
 });

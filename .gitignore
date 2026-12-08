@@ -1,3 +1,9 @@
 node_modules/
 certs/
 .env
+
+cookies.txt
+admin.txt
+
+*.log
+.DS_Store
