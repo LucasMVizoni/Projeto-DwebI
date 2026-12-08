@@ -29,7 +29,8 @@ gamerindex-br/
 ├── src/
 │   ├── server.js           Sobe o servidor HTTPS
 │   ├── app.js              Configura o Express (middlewares e rotas)
-│   ├── routes/             auth.js, admin.js
+│   ├── routes/             auth.js, admin.js, games.js
+│   ├── services/           igdb.js (cliente do IGDB: token, consultas, cache)
 │   ├── middlewares/        auth.js (requireAuth, requireAdmin), asyncHandler.js
 │   └── db/                 pool.js, schema.sql, seed.sql
 ├── docker-compose.yml      Banco PostgreSQL
@@ -56,7 +57,10 @@ Pré-requisitos: Node.js, Docker com Docker Compose e mkcert.
    cp .env.example .env
    openssl rand -hex 48     # copie o resultado para JWT_SECRET
    ```
-   Defina também `DB_PASSWORD`. O `.env` nunca vai para o Git.
+   Defina também `DB_PASSWORD` e, para a busca de jogos, `TWITCH_CLIENT_ID` e
+   `TWITCH_CLIENT_SECRET` (veja "Integração com o IGDB"). Sem essas duas últimas, o
+   site funciona normalmente, mas `/api/games/...` responde 503. O `.env` nunca vai
+   para o Git.
 4. Suba o banco. Na primeira vez, o PostgreSQL executa `schema.sql` e `seed.sql`
    sozinho:
    ```bash
@@ -134,11 +138,14 @@ Todas as respostas são JSON. Erros têm o formato `{ "erro": "mensagem" }`.
 | POST | `/api/auth/logout` | público | 204 | |
 | GET | `/api/auth/me` | logado | 200 | 401 |
 | GET | `/api/admin/users` | admin | 200 | 401, 403 |
+| GET | `/api/games/search?q=&limit=` | público | 200 | 400, 502, 503 |
+| GET | `/api/games/:igdbId` | público | 200 | 400, 404, 502, 503 |
 
 Códigos usados: **200** leitura/ação, **201** criação, **204** sem conteúdo,
 **400** dados inválidos ou JSON malformado, **401** sem autenticação, **403** sem
-permissão, **404** rota `/api/...` inexistente, **409** conflito (e-mail já
-cadastrado), **500** erro interno.
+permissão, **404** rota `/api/...` inexistente ou jogo não encontrado, **409**
+conflito (e-mail já cadastrado), **500** erro interno, **502** falha no IGDB ou na
+Twitch, **503** integração com o IGDB não configurada.
 
 Exemplo:
 
@@ -149,6 +156,32 @@ curl -i -c cookies.txt -X POST https://localhost:3000/api/auth/login \
 
 curl -b cookies.txt https://localhost:3000/api/auth/me
 ```
+
+## Integração com o IGDB
+
+Os dados dos jogos vêm da API do IGDB, que usa a autenticação da Twitch.
+
+**Configuração:** registre um app em [dev.twitch.tv/console](https://dev.twitch.tv/console)
+(a conta precisa de 2FA) com tipo de cliente **Confidential**, e copie o Client ID e o
+Client Secret para `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` no `.env`.
+
+**Como funciona:**
+
+- O navegador nunca fala com o IGDB. Ele chama `/api/games/...` no nosso servidor, que
+  funciona como proxy. Assim o Client Secret fica só no servidor.
+- O servidor troca o Client ID e o Secret por um token de aplicação (fluxo *client
+  credentials* da Twitch), guarda esse token em memória e o renova antes de expirar.
+  Se o IGDB recusar o token (401), o servidor pede outro e repete a consulta uma vez.
+- Várias requisições ao mesmo tempo compartilham um único pedido de token.
+- As consultas ao IGDB são espaçadas (mínimo de 260 ms entre elas) para respeitar o
+  limite de requisições por segundo, e os resultados ficam em cache na memória
+  (buscas por 10 minutos, detalhes por 1 hora).
+- O termo de busca é limpo (aspas e barras) antes de entrar na consulta, e o `limit`
+  e o `igdbId` são validados.
+- Cada jogo volta no formato do GamerIndex: `igdb_id`, `titulo`, `capa_url`,
+  `descricao`, `lancamento`, `generos`, `plataformas` e `nota_igdb` (escala de 0 a 10).
+- A tabela `games` guarda só os jogos que alguém avaliar ou colocar em uma lista; os
+  dados dela são copiados do IGDB nesse momento.
 
 ## Frontend
 
@@ -166,8 +199,9 @@ curl -b cookies.txt https://localhost:3000/api/auth/me
 - [x] Banco de dados (PostgreSQL com schema e seed)
 - [x] Autenticação (cadastro, login, logout, perfis user/admin)
 - [x] Página de login e cadastro
+- [x] Integração com IGDB (busca e detalhe de jogos pelo servidor)
+- [ ] Catálogo de jogos na página inicial (busca e resultados)
 - [ ] API REST dos recursos (avaliações, listas, comunidades)
-- [ ] Integração com IGDB
 - [ ] Docker (aplicação + banco; hoje o compose só sobe o banco)
 - [ ] Testes automatizados
 - [ ] Deploy

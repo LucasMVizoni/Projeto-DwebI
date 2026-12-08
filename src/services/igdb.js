@@ -1,0 +1,210 @@
+// Cliente do IGDB. Roda só no servidor: o Client Secret nunca chega ao navegador.
+//
+// Fluxo: o servidor troca o Client ID + Client Secret da Twitch por um token de
+// aplicação (client credentials), guarda esse token em memória e o renova quando
+// está perto de expirar. Cada consulta ao IGDB leva o Client-ID e o token.
+
+const TOKEN_URL = 'https://id.twitch.tv/oauth2/token';
+const IGDB_URL = 'https://api.igdb.com/v4';
+
+const MARGEM_TOKEN_S = 60;       // renova o token 1 minuto antes de expirar
+const INTERVALO_MS = 260;        // espaço mínimo entre consultas (o IGDB limita requisições por segundo)
+const TIMEOUT_MS = 8000;
+const CACHE_BUSCA_MS = 10 * 60 * 1000;
+const CACHE_DETALHE_MS = 60 * 60 * 1000;
+const CACHE_MAX = 500;
+
+const CAMPOS = 'name, summary, first_release_date, cover.image_id, genres.name, platforms.name, total_rating';
+
+export class IgdbNaoConfiguradoError extends Error {
+  constructor() {
+    super('TWITCH_CLIENT_ID e TWITCH_CLIENT_SECRET não estão definidos no .env');
+    this.name = 'IgdbNaoConfiguradoError';
+  }
+}
+
+export class IgdbError extends Error {
+  constructor(mensagem) {
+    super(mensagem);
+    this.name = 'IgdbError';
+  }
+}
+
+function credenciais() {
+  const id = process.env.TWITCH_CLIENT_ID;
+  const secret = process.env.TWITCH_CLIENT_SECRET;
+  if (!id || !secret) throw new IgdbNaoConfiguradoError();
+  return { id, secret };
+}
+
+// --- Token ---------------------------------------------------------------
+
+let token = null;            // { valor, expiraEm }
+let tokenEmAndamento = null; // evita pedir vários tokens ao mesmo tempo
+
+async function obterToken(forcarNovo = false) {
+  const { id, secret } = credenciais();
+
+  if (!forcarNovo && token && Date.now() < token.expiraEm) return token.valor;
+
+  if (!tokenEmAndamento) {
+    tokenEmAndamento = (async () => {
+      let resposta;
+      try {
+        resposta = await fetch(TOKEN_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: id,
+            client_secret: secret,
+            grant_type: 'client_credentials',
+          }),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+      } catch {
+        throw new IgdbError('Sem resposta da Twitch ao pedir o token');
+      }
+
+      if (!resposta.ok) {
+        // Não repetimos o corpo da resposta nem as credenciais na mensagem
+        throw new IgdbError(`A Twitch recusou as credenciais (HTTP ${resposta.status})`);
+      }
+
+      const dados = await resposta.json();
+      token = {
+        valor: dados.access_token,
+        expiraEm: Date.now() + (dados.expires_in - MARGEM_TOKEN_S) * 1000,
+      };
+      return token.valor;
+    })().finally(() => {
+      tokenEmAndamento = null;
+    });
+  }
+
+  return tokenEmAndamento;
+}
+
+// --- Limite de requisições ----------------------------------------------
+
+let fila = Promise.resolve();
+let ultimaConsulta = 0;
+
+function esperarVez() {
+  const minhaVez = fila.then(async () => {
+    const espera = ultimaConsulta + INTERVALO_MS - Date.now();
+    if (espera > 0) await new Promise((resolve) => setTimeout(resolve, espera));
+    ultimaConsulta = Date.now();
+  });
+  fila = minhaVez.catch(() => {});
+  return minhaVez;
+}
+
+// --- Consulta ao IGDB ----------------------------------------------------
+
+async function consultar(endpoint, corpo, jaRenovou = false) {
+  const valorToken = await obterToken(jaRenovou);
+  const { id } = credenciais();
+
+  await esperarVez();
+
+  let resposta;
+  try {
+    resposta = await fetch(`${IGDB_URL}/${endpoint}`, {
+      method: 'POST',
+      headers: {
+        'Client-ID': id,
+        Authorization: `Bearer ${valorToken}`,
+        Accept: 'application/json',
+        'Content-Type': 'text/plain',
+      },
+      body: corpo,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    throw new IgdbError('Sem resposta do IGDB');
+  }
+
+  // Token revogado ou vencido antes da hora: pede outro e tenta uma única vez
+  if (resposta.status === 401 && !jaRenovou) {
+    return consultar(endpoint, corpo, true);
+  }
+  if (!resposta.ok) {
+    throw new IgdbError(`O IGDB respondeu HTTP ${resposta.status}`);
+  }
+  return resposta.json();
+}
+
+// --- Dados no formato do GamerIndex --------------------------------------
+
+function normalizar(jogo) {
+  return {
+    igdb_id: jogo.id,
+    titulo: jogo.name,
+    capa_url: jogo.cover?.image_id
+      ? `https://images.igdb.com/igdb/image/upload/t_cover_big/${jogo.cover.image_id}.jpg`
+      : null,
+    descricao: jogo.summary ?? null,
+    lancamento: jogo.first_release_date
+      ? new Date(jogo.first_release_date * 1000).toISOString().slice(0, 10)
+      : null,
+    generos: (jogo.genres ?? []).map((g) => g.name),
+    plataformas: (jogo.platforms ?? []).map((p) => p.name),
+    // total_rating vai de 0 a 100; aqui usamos a mesma escala 0 a 10 das avaliações
+    nota_igdb: jogo.total_rating != null ? Math.round(jogo.total_rating) / 10 : null,
+  };
+}
+
+// --- Cache simples em memória --------------------------------------------
+
+const cache = new Map(); // chave -> { valor, expiraEm }
+
+function lerCache(chave) {
+  const item = cache.get(chave);
+  if (!item) return undefined;
+  if (Date.now() > item.expiraEm) {
+    cache.delete(chave);
+    return undefined;
+  }
+  return item.valor;
+}
+
+function gravarCache(chave, valor, duracaoMs) {
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value); // descarta o mais antigo
+  cache.set(chave, { valor, expiraEm: Date.now() + duracaoMs });
+}
+
+// --- API do serviço ------------------------------------------------------
+
+// Aspas e barras dentro do termo quebrariam a consulta (Apicalypse)
+function limparTermo(termo) {
+  return termo.replace(/[\\"]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+export async function buscarJogos(termo, limite = 12) {
+  const limpo = limparTermo(termo);
+  const chave = `busca:${limpo.toLowerCase()}:${limite}`;
+
+  const guardado = lerCache(chave);
+  if (guardado) return guardado;
+
+  const lista = await consultar('games', `search "${limpo}"; fields ${CAMPOS}; limit ${limite};`);
+  const jogos = lista.map(normalizar);
+
+  gravarCache(chave, jogos, CACHE_BUSCA_MS);
+  return jogos;
+}
+
+// Devolve o jogo, ou null se o IGDB não o conhece
+export async function obterJogo(igdbId) {
+  const chave = `jogo:${igdbId}`;
+
+  const guardado = lerCache(chave);
+  if (guardado) return guardado;
+
+  const lista = await consultar('games', `fields ${CAMPOS}; where id = ${Number(igdbId)}; limit 1;`);
+  if (lista.length === 0) return null;
+
+  const jogo = normalizar(lista[0]);
+  gravarCache(chave, jogo, CACHE_DETALHE_MS);
+  return jogo;
+}

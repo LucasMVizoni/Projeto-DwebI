@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import pool from './db/pool.js';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
+import gamesRoutes from './routes/games.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -31,6 +32,7 @@ app.get('/api/health/db', async (req, res, next) => {
 // Rotas da API
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/games', gamesRoutes);
 
 // 404 para qualquer /api/... que não existe
 app.use('/api', (req, res) => {
