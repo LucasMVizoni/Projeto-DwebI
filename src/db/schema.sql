@@ -1,4 +1,7 @@
 -- GamerIndex BR - esquema do banco de dados (PostgreSQL)
+-- O banco guarda só o que é do GamerIndex (usuários, notas, comentários, listas,
+-- comunidades). Os dados dos jogos (título, capa, descrição...) vêm sempre do IGDB;
+-- aqui os jogos são referenciados apenas pelo igdb_id.
 
 DROP TABLE IF EXISTS posts CASCADE;
 DROP TABLE IF EXISTS community_members CASCADE;
@@ -6,7 +9,7 @@ DROP TABLE IF EXISTS communities CASCADE;
 DROP TABLE IF EXISTS list_items CASCADE;
 DROP TABLE IF EXISTS lists CASCADE;
 DROP TABLE IF EXISTS reviews CASCADE;
-DROP TABLE IF EXISTS games CASCADE;
+DROP TABLE IF EXISTS games CASCADE;   -- tabela de versões anteriores, não existe mais
 DROP TABLE IF EXISTS users CASCADE;
 
 CREATE TABLE users (
@@ -19,26 +22,18 @@ CREATE TABLE users (
   criado_em   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE games (
-  id          SERIAL PRIMARY KEY,
-  igdb_id     INTEGER      NOT NULL UNIQUE,
-  titulo      VARCHAR(200) NOT NULL,
-  capa_url    TEXT,
-  descricao   TEXT,
-  lancamento  DATE,
-  criado_em   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
-);
-
+-- Avaliações: um usuário avalia cada jogo uma vez
 CREATE TABLE reviews (
   id          SERIAL PRIMARY KEY,
   user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  game_id     INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  igdb_id     INTEGER NOT NULL CHECK (igdb_id > 0),
   nota        SMALLINT NOT NULL CHECK (nota BETWEEN 0 AND 10),
   comentario  TEXT,
   criado_em   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (user_id, game_id)
+  UNIQUE (user_id, igdb_id)
 );
 
+-- Listas (favoritos, "quero jogar", categorias personalizadas)
 CREATE TABLE lists (
   id          SERIAL PRIMARY KEY,
   user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -49,12 +44,13 @@ CREATE TABLE lists (
 );
 
 CREATE TABLE list_items (
-  list_id     INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
-  game_id     INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  list_id       INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+  igdb_id       INTEGER NOT NULL CHECK (igdb_id > 0),
   adicionado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (list_id, game_id)
+  PRIMARY KEY (list_id, igdb_id)
 );
 
+-- Comunidades
 CREATE TABLE communities (
   id          SERIAL PRIMARY KEY,
   nome        VARCHAR(80) NOT NULL UNIQUE,
@@ -78,5 +74,6 @@ CREATE TABLE posts (
   criado_em    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_reviews_game ON reviews(game_id);
+-- Índices para as consultas mais comuns
+CREATE INDEX idx_reviews_igdb ON reviews(igdb_id);
 CREATE INDEX idx_posts_community ON posts(community_id, criado_em DESC);

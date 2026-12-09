@@ -79,7 +79,8 @@ body {
   text-decoration: none;
 }
 
-.nav a:hover {
+.nav a:hover,
+.nav a[aria-current="page"] {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -270,4 +271,196 @@ main { padding: 2rem 1.75rem; }
 .auth-submit:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* Acessibilidade: texto só para leitores de tela */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Barra de busca: fica logo abaixo do menu e gruda no topo ao rolar a página */
+.busca-barra {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding: .9rem 1rem;
+  background: var(--bg-page);
+  border-bottom: 1px solid var(--card-border);
+}
+
+.busca {
+  position: relative;
+  width: 100%;
+  max-width: 36rem;
+}
+
+.busca input {
+  width: 100%;
+  padding: .8rem 3.2rem .8rem 1.2rem;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.1rem;
+}
+
+.busca button {
+  position: absolute;
+  top: 50%;
+  right: .45rem;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--acento);
+  color: var(--acento-text);
+  cursor: pointer;
+}
+
+.busca button:hover { filter: brightness(1.25); }
+
+.busca input:focus-visible,
+.busca button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Catálogo */
+.catalogo {
+  max-width: 80rem;
+  margin: 0 auto;
+}
+
+.catalogo-titulo {
+  margin: 0 0 1.25rem;
+  font-family: var(--font-logo);
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+.jogos-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 1.25rem;
+}
+
+.catalogo-status {
+  margin: 1.5rem 0 0;
+  text-align: center;
+  opacity: .8;
+}
+
+.catalogo-status:empty { display: none; }
+
+.catalogo-erro {
+  margin: 1.5rem auto 0;
+  max-width: 24rem;
+  text-align: center;
+}
+
+.catalogo-erro[hidden] { display: none; }
+.catalogo-erro button { width: 100%; }
+
+/* Card de jogo */
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 1rem;
+  overflow: hidden;
+}
+
+.card-corpo { display: flex; flex-direction: column; height: 100%; }
+
+.card-capa {
+  position: relative;
+  aspect-ratio: 264 / 374;
+  background: var(--input-bg);
+}
+
+.card-capa img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-capa.sem-capa {
+  display: grid;
+  place-items: center;
+}
+
+/* Só o texto "Sem capa" fica esmaecido, não o selo de nota */
+.card-capa.sem-capa > span:first-child { opacity: .7; }
+
+.card-nota {
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+  padding: .2rem .55rem;
+  border-radius: .6rem;
+  background: rgba(8, 10, 40, .85);
+  color: #ffffff;
+  font-size: .9rem;
+}
+
+.card-info { padding: .75rem .85rem .9rem; }
+
+.card-titulo {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.card-meta {
+  margin: .35rem 0 0;
+  font-size: .9rem;
+  opacity: .75;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card { transition: transform .15s; }
+  .card:hover { transform: translateY(-3px); }
+}
+
+/* Esqueleto: cartão cinza enquanto a próxima página carrega */
+.esqueleto-linhas {
+  min-height: 3.6rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .esqueleto { animation: pulsar 1.2s ease-in-out infinite; }
+}
+
+@keyframes pulsar {
+  50% { opacity: .55; }
+}
+
+@media (max-width: 480px) {
+  .jogos-grid {
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+    gap: 1rem;
+  }
 }

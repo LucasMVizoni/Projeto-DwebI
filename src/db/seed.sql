@@ -6,27 +6,26 @@ INSERT INTO users (nome, email, senha_hash, role) VALUES
   ('Lucas',         'lucas@exemplo.com',   '$2b$10$xOv8hwZzeC4A19p3n9mddeelNNZDF5/DK4unFUnsWpzK9owLhLgdm', 'user'),
   ('Marina',        'marina@exemplo.com',  '$2b$10$xOv8hwZzeC4A19p3n9mddeelNNZDF5/DK4unFUnsWpzK9owLhLgdm', 'user');
 
-INSERT INTO games (igdb_id, titulo, capa_url, descricao, lancamento) VALUES
-  (1001, 'Jogo de Exemplo: Aventura',  NULL, 'Descrição de exemplo de um jogo de aventura.',  '2020-03-15'),
-  (1002, 'Jogo de Exemplo: Corrida',   NULL, 'Descrição de exemplo de um jogo de corrida.',   '2021-07-01'),
-  (1003, 'Jogo de Exemplo: RPG',       NULL, 'Descrição de exemplo de um RPG.',               '2022-11-20'),
-  (1004, 'Jogo de Exemplo: Puzzle',    NULL, 'Descrição de exemplo de um jogo de puzzle.',    '2019-05-10');
-
-INSERT INTO reviews (user_id, game_id, nota, comentario) VALUES
-  (2, 1, 9, 'Muito divertido, ótima história.'),
-  (2, 3, 8, 'Mundo grande e cheio de missões.'),
-  (3, 1, 7, 'Bom, mas achei um pouco longo.'),
-  (3, 2, 10, 'Melhor jogo de corrida que já joguei.');
+-- Os jogos são identificados pelo id do IGDB:
+--   7346 = The Legend of Zelda: Breath of the Wild
+--   1942 = The Witcher 3: Wild Hunt
+--   119133 = Elden Ring
+--   14593 = Hollow Knight
+INSERT INTO reviews (user_id, igdb_id, nota, comentario) VALUES
+  (2, 7346,   9, 'Mundo aberto incrível, dá vontade de explorar tudo.'),
+  (2, 1942,   8, 'Mundo grande e cheio de missões boas.'),
+  (3, 7346,   7, 'Bom, mas achei um pouco longo.'),
+  (3, 119133, 10, 'Desafiador e muito bonito.');
 
 INSERT INTO lists (user_id, nome, descricao) VALUES
   (2, 'Favoritos',   'Meus jogos preferidos'),
   (2, 'Quero jogar', 'Fila de jogos para o futuro'),
   (3, 'Favoritos',   'Minha seleção');
 
-INSERT INTO list_items (list_id, game_id) VALUES
-  (1, 1), (1, 3),
-  (2, 4),
-  (3, 2);
+INSERT INTO list_items (list_id, igdb_id) VALUES
+  (1, 7346), (1, 1942),
+  (2, 14593),
+  (3, 119133);
 
 INSERT INTO communities (nome, descricao, criador_id) VALUES
   ('Fãs de RPG',         'Discussões sobre RPGs de todos os tipos.', 2),

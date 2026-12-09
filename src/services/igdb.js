@@ -180,14 +180,37 @@ function limparTermo(termo) {
   return termo.replace(/[\\"]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-export async function buscarJogos(termo, limite = 12) {
+// Busca por nome. offset e limite permitem paginar (rolagem infinita).
+export async function buscarJogos(termo, limite = 12, offset = 0) {
   const limpo = limparTermo(termo);
-  const chave = `busca:${limpo.toLowerCase()}:${limite}`;
+  const chave = `busca:${limpo.toLowerCase()}:${limite}:${offset}`;
 
   const guardado = lerCache(chave);
   if (guardado) return guardado;
 
-  const lista = await consultar('games', `search "${limpo}"; fields ${CAMPOS}; limit ${limite};`);
+  const lista = await consultar(
+    'games',
+    `search "${limpo}"; fields ${CAMPOS}; limit ${limite}; offset ${offset};`
+  );
+  const jogos = lista.map(normalizar);
+
+  gravarCache(chave, jogos, CACHE_BUSCA_MS);
+  return jogos;
+}
+
+// Jogos conhecidos (com capa e boa quantidade de avaliações), dos mais avaliados
+// para os menos. É o que aparece na página inicial quando não há busca.
+export async function listarPopulares(limite = 20, offset = 0) {
+  const chave = `populares:${limite}:${offset}`;
+
+  const guardado = lerCache(chave);
+  if (guardado) return guardado;
+
+  const lista = await consultar(
+    'games',
+    `fields ${CAMPOS}; where cover != null & total_rating_count > 30; ` +
+      `sort total_rating_count desc; limit ${limite}; offset ${offset};`
+  );
   const jogos = lista.map(normalizar);
 
   gravarCache(chave, jogos, CACHE_BUSCA_MS);

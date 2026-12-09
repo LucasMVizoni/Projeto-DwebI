@@ -21,11 +21,13 @@ Projeto da disciplina de Desenvolvimento Web I.
 ```
 gamerindex-br/
 ├── public/                 Frontend (servido pelo Express)
-│   ├── index.html          Página inicial
+│   ├── index.html          Página inicial (busca fixa + catálogo)
 │   ├── login.html          Entrar / Criar conta
 │   ├── style.css
 │   ├── script.js           Tema claro/escuro e estado da sessão no cabeçalho
-│   └── auth.js             Formulários de login e cadastro (fetch na API)
+│   ├── auth.js             Formulários de login e cadastro (fetch na API)
+│   ├── cards.js            Componente "card de jogo" (reutilizável)
+│   └── catalogo.js         Feed, busca e rolagem infinita da página inicial
 ├── src/
 │   ├── server.js           Sobe o servidor HTTPS
 │   ├── app.js              Configura o Express (middlewares e rotas)
@@ -95,16 +97,23 @@ Todos usam a senha `senha123`. Troque ou remova antes de qualquer deploy.
 
 ## Banco de dados
 
-Oito tabelas: `users`, `games`, `reviews`, `lists`, `list_items`, `communities`,
+Sete tabelas: `users`, `reviews`, `lists`, `list_items`, `communities`,
 `community_members` e `posts`. O esquema completo está em `src/db/schema.sql`.
+
+O banco guarda só o que é do GamerIndex: usuários, notas, comentários, listas e
+comunidades. **Os dados dos jogos (título, capa, descrição etc.) não ficam no banco:**
+vêm sempre do IGDB, e o banco referencia cada jogo apenas pelo `igdb_id`.
 
 Decisões de modelagem:
 
 - `users.email` é `UNIQUE`: o erro `23505` do PostgreSQL vira **409** no cadastro.
 - `users.role` aceita apenas `user` ou `admin` (`CHECK`).
-- `games` é um cache dos dados do IGDB; `igdb_id` é `UNIQUE` para não duplicar.
-- `reviews` tem `UNIQUE (user_id, game_id)`: cada usuário avalia um jogo uma vez.
+- `reviews` e `list_items` usam `igdb_id` (`CHECK (igdb_id > 0)`) em vez de uma chave
+  para uma tabela de jogos. Médias e contagens de notas por jogo saem direto do banco.
+- `reviews` tem `UNIQUE (user_id, igdb_id)`: cada usuário avalia um jogo uma vez.
   A nota é limitada de 0 a 10 por `CHECK`.
+- Consequência: para mostrar o título ou a capa de um jogo de uma lista ou avaliação,
+  o servidor consulta o IGDB (com cache) a partir do `igdb_id`.
 - As chaves estrangeiras usam `ON DELETE CASCADE`: apagar um usuário apaga suas
   avaliações, listas e posts.
 
@@ -138,7 +147,8 @@ Todas as respostas são JSON. Erros têm o formato `{ "erro": "mensagem" }`.
 | POST | `/api/auth/logout` | público | 204 | |
 | GET | `/api/auth/me` | logado | 200 | 401 |
 | GET | `/api/admin/users` | admin | 200 | 401, 403 |
-| GET | `/api/games/search?q=&limit=` | público | 200 | 400, 502, 503 |
+| GET | `/api/games?limit=&offset=` | público | 200 | 400, 502, 503 |
+| GET | `/api/games/search?q=&limit=&offset=` | público | 200 | 400, 502, 503 |
 | GET | `/api/games/:igdbId` | público | 200 | 400, 404, 502, 503 |
 
 Códigos usados: **200** leitura/ação, **201** criação, **204** sem conteúdo,
@@ -176,12 +186,14 @@ Client Secret para `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` no `.env`.
 - As consultas ao IGDB são espaçadas (mínimo de 260 ms entre elas) para respeitar o
   limite de requisições por segundo, e os resultados ficam em cache na memória
   (buscas por 10 minutos, detalhes por 1 hora).
-- O termo de busca é limpo (aspas e barras) antes de entrar na consulta, e o `limit`
-  e o `igdbId` são validados.
+- O termo de busca é limpo (aspas e barras) antes de entrar na consulta, e `limit`
+  (1 a 20), `offset` (0 a 1000) e `igdbId` são validados.
+- `GET /api/games` devolve os jogos em destaque: com capa e mais de 30 avaliações no
+  IGDB, dos mais avaliados para os menos. Tanto ele quanto a busca são paginados com
+  `limit` e `offset`, o que sustenta a rolagem infinita. Uma lista com menos itens que
+  o `limit` indica o fim.
 - Cada jogo volta no formato do GamerIndex: `igdb_id`, `titulo`, `capa_url`,
   `descricao`, `lancamento`, `generos`, `plataformas` e `nota_igdb` (escala de 0 a 10).
-- A tabela `games` guarda só os jogos que alguém avaliar ou colocar em uma lista; os
-  dados dela são copiados do IGDB nesse momento.
 
 ## Frontend
 
@@ -191,6 +203,19 @@ Client Secret para `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` no `.env`.
   409) aparecem como mensagens na própria página.
 - Quando há sessão ativa, o botão LOGIN do cabeçalho mostra o nome do usuário e
   aparece o link "sair".
+- **Página inicial:** logo abaixo do menu há uma barra de busca centralizada que gruda
+  no topo da janela quando o usuário rola a página. Sem busca, a página mostra os jogos
+  em destaque; digitando (com pausa de 450 ms, mínimo de 2 letras) ou apertando Enter,
+  mostra os resultados. Apagar o texto volta ao destaque.
+- **Rolagem infinita:** os cards são montados em páginas de 20, só quando o usuário se
+  aproxima do fim da lista (`IntersectionObserver`). Enquanto a página carrega aparecem
+  cards "esqueleto"; ao chegar ao fim aparece "Fim da lista." Se uma busca nova começa
+  antes da resposta da anterior chegar, a resposta antiga é descartada. Em caso de erro
+  (IGDB fora do ar ou sem credenciais) aparece uma mensagem com o botão "Tentar de novo".
+- **Cards modulares:** `cards.js` exporta `criarCard(jogo)`, que recebe um jogo no
+  formato da API e devolve o `<li>` do card (capa, nota do IGDB, título, ano e gênero).
+  Os dados entram como texto, nunca como HTML. O mesmo componente pode ser usado nas
+  listas e nas avaliações.
 
 ## Status
 
@@ -200,7 +225,7 @@ Client Secret para `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` no `.env`.
 - [x] Autenticação (cadastro, login, logout, perfis user/admin)
 - [x] Página de login e cadastro
 - [x] Integração com IGDB (busca e detalhe de jogos pelo servidor)
-- [ ] Catálogo de jogos na página inicial (busca e resultados)
+- [x] Catálogo na página inicial (destaque, busca fixa, cards modulares e rolagem infinita)
 - [ ] API REST dos recursos (avaliações, listas, comunidades)
 - [ ] Docker (aplicação + banco; hoje o compose só sobe o banco)
 - [ ] Testes automatizados
