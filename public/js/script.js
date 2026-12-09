@@ -1,5 +1,15 @@
 const botaoTema = document.getElementById('theme-toggle');
 
+// Mantém --header-h atualizado para a barra de busca grudar logo abaixo do menu fixo
+const cabecalho = document.querySelector('.header');
+if (cabecalho) {
+  const atualizarAlturaHeader = () => {
+    document.documentElement.style.setProperty('--header-h', `${cabecalho.offsetHeight}px`);
+  };
+  atualizarAlturaHeader();
+  window.addEventListener('resize', atualizarAlturaHeader);
+}
+
 botaoTema.addEventListener('click', () => {
   const atual = document.documentElement.dataset.theme;
   const novo = atual === 'dark' ? 'light' : 'dark';

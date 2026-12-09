@@ -25,3 +25,20 @@ export function requireAdmin(req, res, next) {
   }
   next();
 }
+
+// Opcional: preenche req.user se houver sessão válida; sem token ou inválido, segue com null.
+export function optionalAuth(req, res, next) {
+  const token = req.cookies?.[COOKIE_NAME];
+  if (!token) {
+    req.user = null;
+    return next();
+  }
+
+  try {
+    const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    req.user = { id: Number(payload.sub), role: payload.role };
+  } catch {
+    req.user = null;
+  }
+  next();
+}

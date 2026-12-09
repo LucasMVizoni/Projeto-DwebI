@@ -25,19 +25,24 @@ gamerindex-br/
 │   ├── login.html          Entrar / Criar conta
 │   ├── jogo.html           Página de um jogo (?id=): detalhes, listas e avaliações
 │   ├── listas.html         Minhas listas (?id= abre uma lista)
-│   ├── style.css
-│   ├── script.js           Tema claro/escuro e estado da sessão no cabeçalho
-│   ├── auth.js             Formulários de login e cadastro (fetch na API)
-│   ├── cards.js            Componente "card de jogo" (reutilizável)
-│   ├── catalogo.js         Feed, busca e rolagem infinita da página inicial
-│   ├── jogo.js             Lógica da página do jogo
-│   └── listas.js           Lógica da página de listas
+│   ├── comunidade.html     Comunidades (?id= abre um grupo; ?convite= aceita convite)
+│   ├── sobre.html          Sobre o projeto
+│   ├── css/
+│   │   └── style.css
+│   └── js/
+│       ├── script.js       Tema claro/escuro e estado da sessão no cabeçalho
+│       ├── auth.js         Formulários de login e cadastro (fetch na API)
+│       ├── cards.js        Componente "card de jogo" (reutilizável)
+│       ├── catalogo.js     Feed, busca e rolagem infinita da página inicial
+│       ├── jogo.js         Lógica da página do jogo
+│       ├── listas.js       Lógica da página de listas
+│       └── comunidade.js   Lógica de comunidades, convites, membros e posts
 ├── src/
 │   ├── server.js           Sobe o servidor HTTPS
 │   ├── app.js              Configura o Express (middlewares e rotas)
-│   ├── routes/             auth.js, admin.js, games.js, reviews.js, lists.js
-│   ├── services/           igdb.js (cliente do IGDB: token, consultas, cache)
-│   ├── middlewares/        auth.js (requireAuth, requireAdmin), asyncHandler.js, params.js
+│   ├── routes/             auth.js, admin.js, games.js, reviews.js, lists.js, communities.js
+│   ├── services/           igdb.js (cliente do IGDB), traducao.js (DeepL e gêneros)
+│   ├── middlewares/        auth.js (requireAuth, requireAdmin, optionalAuth), asyncHandler.js, params.js
 │   └── db/                 pool.js, schema.sql, seed.sql
 ├── docker-compose.yml      Banco PostgreSQL
 ├── .env.example            Modelo das variáveis de ambiente
@@ -101,8 +106,9 @@ Todos usam a senha `senha123`. Troque ou remova antes de qualquer deploy.
 
 ## Banco de dados
 
-Sete tabelas: `users`, `reviews`, `lists`, `list_items`, `communities`,
-`community_members` e `posts`. O esquema completo está em `src/db/schema.sql`.
+Onze tabelas: `users`, `reviews`, `lists`, `list_items`, `communities`, `community_genres`,
+`community_games`, `community_members`, `community_requests`, `community_invites` e `posts`.
+O esquema completo está em `src/db/schema.sql`.
 
 O banco guarda só o que é do GamerIndex: usuários, notas, comentários, listas e
 comunidades. **Os dados dos jogos (título, capa, descrição etc.) não ficam no banco:**
@@ -112,14 +118,17 @@ Decisões de modelagem:
 
 - `users.email` é `UNIQUE`: o erro `23505` do PostgreSQL vira **409** no cadastro.
 - `users.role` aceita apenas `user` ou `admin` (`CHECK`).
-- `reviews` e `list_items` usam `igdb_id` (`CHECK (igdb_id > 0)`) em vez de uma chave
-  para uma tabela de jogos. Médias e contagens de notas por jogo saem direto do banco.
+- `reviews`, `list_items` e `community_games` usam `igdb_id` (`CHECK (igdb_id > 0)`) em vez
+  de uma chave para uma tabela de jogos. Médias e contagens de notas por jogo saem direto do banco.
 - `reviews` tem `UNIQUE (user_id, igdb_id)`: cada usuário avalia um jogo uma vez.
   A nota é limitada de 0 a 10 por `CHECK`.
-- Consequência: para mostrar o título ou a capa de um jogo de uma lista ou avaliação,
-  o servidor consulta o IGDB (com cache) a partir do `igdb_id`.
-- As chaves estrangeiras usam `ON DELETE CASCADE`: apagar um usuário apaga suas
-  avaliações, listas e posts.
+- `communities.privada` define se o grupo é público (`false`) ou particular (`true`).
+  Grupos particulares controlam a entrada por `community_requests` (pedidos) e
+  `community_invites` (códigos/links de convite).
+- Consequência: para mostrar o título ou a capa de um jogo de uma lista, avaliação ou
+  comunidade, o servidor consulta o IGDB (com cache) a partir do `igdb_id`.
+- As chaves estrangeiras usam `ON DELETE CASCADE`: apagar um usuário ou uma comunidade
+  remove automaticamente seus vínculos, pedidos, convites e posts.
 
 ## Autenticação e perfis de acesso
 
@@ -165,19 +174,39 @@ Todas as respostas são JSON. Erros têm o formato `{ "erro": "mensagem" }`.
 | DELETE | `/api/lists/:id` | dono | 204 | 401, 403, 404 |
 | PUT | `/api/lists/:id/items/:igdbId` | dono | 201 (adicionou) / 200 (já estava) | 400, 401, 403, 404, 502, 503 |
 | DELETE | `/api/lists/:id/items/:igdbId` | dono | 204 | 401, 403, 404 |
+| GET | `/api/communities/genres` | público | 200 | |
+| GET | `/api/communities?q=&genero=&filtro=&limit=&offset=` | público (`filtro=minhas` exige login) | 200 | 400, 401 |
+| POST | `/api/communities` | logado | 201 | 400, 401, 404, 409, 502, 503 |
+| GET | `/api/communities/:id` | público (detalhes completos só para membros se particular) | 200 | 400, 404 |
+| PATCH | `/api/communities/:id` | dono do grupo | 200 | 400, 401, 403, 404, 409, 502, 503 |
+| DELETE | `/api/communities/:id` | dono do grupo | 204 | 400, 401, 403, 404 |
+| POST | `/api/communities/:id/join` | logado | 201 (entrou) / 202 (pedido) / 200 (já membro) | 400, 401, 403, 404 |
+| POST | `/api/communities/invites/:codigo/accept` | logado | 201 (entrou) / 200 (já membro) | 400, 401, 404 |
+| DELETE | `/api/communities/:id/members/me` | membro (exceto dono) | 204 | 400, 401, 404 |
+| DELETE | `/api/communities/:id/members/:userId` | dono do grupo | 204 | 400, 401, 403, 404 |
+| GET | `/api/communities/:id/requests` | dono do grupo | 200 | 400, 401, 403, 404 |
+| POST | `/api/communities/:id/requests/:userId/approve` | dono do grupo | 200 | 400, 401, 403, 404 |
+| DELETE | `/api/communities/:id/requests/:userId` | dono ou solicitante | 204 | 400, 401, 403, 404 |
+| GET | `/api/communities/:id/invites` | dono do grupo | 200 | 400, 401, 403, 404 |
+| POST | `/api/communities/:id/invites` | dono do grupo | 201 | 400, 401, 403, 404 |
+| DELETE | `/api/communities/:id/invites/:inviteId` | dono do grupo | 204 | 400, 401, 403, 404 |
+| GET | `/api/communities/:id/posts?limit=&offset=` | público (membro se particular) | 200 | 400, 401, 403, 404 |
+| POST | `/api/communities/:id/posts` | membro | 201 | 400, 401, 403, 404 |
+| DELETE | `/api/communities/:id/posts/:postId` | autor ou dono do grupo | 204 | 400, 401, 403, 404 |
 
-Notas sobre avaliações e listas:
+Notas sobre avaliações, listas e comunidades:
 
 - Cada usuário tem **uma** avaliação por jogo (nota inteira de 0 a 10 e comentário de
   até 2000 caracteres). Enviar de novo atualiza a avaliação.
 - A lista pública de avaliações traz o resumo (`total` e `media`) e **não** expõe e-mails.
-- Antes de gravar uma avaliação ou um item de lista, o servidor confirma no IGDB que o
+- Antes de gravar uma avaliação, item de lista ou jogo de comunidade, o servidor confirma no IGDB que o
   jogo existe (404 se não existir). As listas são privadas: outro usuário recebe 403.
-- Ao abrir uma lista, os dados dos jogos são buscados no IGDB em lote. Se o IGDB falhar
+- Ao abrir uma lista ou comunidade, os dados dos jogos são buscados no IGDB em lote. Se o IGDB falhar
   para algum jogo, o item vem com `jogo: null` e continua podendo ser removido.
-- Limites: 50 listas por usuário; nome de lista único por usuário (409 se repetir).
+- Limites: 50 listas por usuário; nome de lista único por usuário (409 se repetir); até 10 gêneros, 20 jogos e 10 convites ativos por comunidade.
+- **Comunidades:** podem ser públicas (qualquer usuário logado entra na hora) ou particulares (entrada mediante código de convite ou pedido aprovado pelo dono). Apenas o dono do grupo pode editar o grupo, apagá-lo, gerenciar pedidos/convites e expulsar membros daquele grupo (outro usuário recebe 403).
 
-Códigos usados: **200** leitura/ação, **201** criação, **204** sem conteúdo,
+Códigos usados: **200** leitura/ação, **201** criação, **202** pedido pendente, **204** sem conteúdo,
 **400** dados inválidos ou JSON malformado, **401** sem autenticação, **403** sem
 permissão, **404** rota `/api/...` inexistente ou jogo não encontrado, **409**
 conflito (e-mail ou nome de lista já existente), **500** erro interno, **502** falha no IGDB ou na
@@ -264,6 +293,14 @@ dicionário fixo.
 - **Minhas listas (`listas.html`):** menu com as listas do usuário e, ao lado, os jogos
   da lista escolhida (20 por vez, "Carregar mais"). Dá para criar, renomear, excluir e
   remover jogos. O link "minhas listas" aparece no menu quando há sessão.
+- **Comunidades (`comunidade.html`):** listagem com busca, filtro por gênero e aba "Minhas".
+  Usuários logados podem criar grupos (públicos ou particulares), escolher descrição,
+  gêneros e jogos do grupo (buscando no IGDB), entrar em grupos públicos, enviar pedidos
+  ou usar códigos/links de convite em grupos particulares e publicar mensagens. O dono
+  do grupo gerencia pedidos e convites, edita/apaga o grupo e pode expulsar membros apenas
+  do grupo que é dono.
+- **Sobre (`sobre.html`):** apresenta o propósito do GamerIndex BR, aviso de que não vende
+  jogos e resumo das tecnologias e integrações (IGDB, DeepL e PostgreSQL).
 
 ## Status
 
@@ -275,7 +312,8 @@ dicionário fixo.
 - [x] Integração com IGDB (busca e detalhe de jogos pelo servidor)
 - [x] Catálogo na página inicial (destaque, busca fixa, cards modulares e rolagem infinita)
 - [x] Página do jogo, avaliações e listas (API + telas)
-- [ ] Comunidades e posts (API + telas)
+- [x] Comunidades e posts (API + telas)
+- [x] Página Sobre
 - [ ] Docker (aplicação + banco; hoje o compose só sobe o banco)
 - [ ] Testes automatizados
 - [ ] Deploy

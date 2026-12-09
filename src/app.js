@@ -8,6 +8,7 @@ import adminRoutes from './routes/admin.js';
 import gamesRoutes from './routes/games.js';
 import reviewsRoutes from './routes/reviews.js';
 import listsRoutes from './routes/lists.js';
+import communitiesRoutes from './routes/communities.js';
 import { IgdbError, IgdbNaoConfiguradoError } from './services/igdb.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -37,6 +38,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/games', gamesRoutes);
 app.use('/api/lists', listsRoutes);
+app.use('/api/communities', communitiesRoutes);
 app.use('/api', reviewsRoutes); // /api/games/:igdbId/reviews e /api/reviews/:id
 
 // 404 para qualquer /api/... que não existe

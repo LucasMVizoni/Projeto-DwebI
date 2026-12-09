@@ -30,6 +30,9 @@ const GENEROS = {
   MOBA: 'MOBA',
 };
 
+export const LISTA_GENEROS = Object.values(GENEROS);
+export const GENEROS_SET = new Set(LISTA_GENEROS);
+
 export function traduzirGenero(nome) {
   return GENEROS[nome] ?? nome;
 }

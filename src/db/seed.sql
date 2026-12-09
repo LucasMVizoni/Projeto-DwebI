@@ -27,15 +27,30 @@ INSERT INTO list_items (list_id, igdb_id) VALUES
   (2, 14593),
   (3, 119133);
 
-INSERT INTO communities (nome, descricao, criador_id) VALUES
-  ('Fãs de RPG',         'Discussões sobre RPGs de todos os tipos.', 2),
-  ('Corrida e Esportes', 'Para quem curte jogos de corrida e esportes.', 3);
+INSERT INTO communities (nome, descricao, privada, criador_id) VALUES
+  ('Fãs de RPG',         'Discussões sobre RPGs de todos os tipos.',                false, 2),
+  ('Corrida e Esportes', 'Para quem curte jogos de corrida e esportes.',            false, 3),
+  ('Clube Soulslike',    'Grupo fechado para fãs de jogos desafiadores e segredos.', true,  3);
+
+INSERT INTO community_genres (community_id, genero) VALUES
+  (1, 'RPG'), (1, 'Aventura'),
+  (2, 'Corrida'), (2, 'Esporte'),
+  (3, 'RPG'), (3, 'Aventura'), (3, 'Indie');
+
+INSERT INTO community_games (community_id, igdb_id) VALUES
+  (1, 1942), (1, 7346),
+  (3, 119133), (3, 14593);
 
 INSERT INTO community_members (community_id, user_id) VALUES
   (1, 2), (1, 3),
-  (2, 3);
+  (2, 3),
+  (3, 3);
+
+INSERT INTO community_invites (community_id, codigo, criado_por) VALUES
+  (3, 'SOULSLIKE26', 3);
 
 INSERT INTO posts (community_id, user_id, conteudo) VALUES
   (1, 2, 'Qual RPG vocês recomendam para quem está começando?'),
   (1, 3, 'Começa por um com história mais linear, é mais tranquilo.'),
-  (2, 3, 'Alguém jogando online esta semana?');
+  (2, 3, 'Alguém jogando online esta semana?'),
+  (3, 3, 'Bem-vindos ao Clube Soulslike! Qual chefe deu mais trabalho para vocês?');
