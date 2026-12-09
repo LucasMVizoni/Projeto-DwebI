@@ -96,13 +96,9 @@ docker compose up -d
 
 ### Usuários de exemplo (seed)
 
-Todos usam a senha `senha123`. Troque ou remova antes de qualquer deploy.
-
-| E-mail | Perfil |
-|---|---|
-| `admin@gamerindex.br` | admin |
-| `lucas@exemplo.com` | user |
-| `marina@exemplo.com` | user |
+Os usuários comuns de exemplo (`lucas@exemplo.com` e `marina@exemplo.com`) usam a senha
+`senha123`. O administrador (`admin@gamerindex.br`) é criado/atualizado ao iniciar o
+servidor usando a variável `SENHA_ADMIN` do `.env`.
 
 ## Banco de dados
 
@@ -302,6 +298,33 @@ dicionário fixo.
 - **Sobre (`sobre.html`):** apresenta o propósito do GamerIndex BR, aviso de que não vende
   jogos e resumo das tecnologias e integrações (IGDB, DeepL e PostgreSQL).
 
+## Docker (aplicação + banco)
+
+Para subir o banco e a aplicação juntos em contêineres:
+
+```bash
+docker compose up -d --build
+```
+
+O `docker-compose.yml` sobe o PostgreSQL (`db`) e o servidor Node (`app` na porta `3000`), montando `./certs` para manter o HTTPS local.
+
+## Testes automatizados
+
+Com o banco no ar (`docker compose up -d db`), execute:
+
+```bash
+npm test
+```
+
+A suíte em `tests/api.test.js` usa o executor nativo do Node (`node --test`) e valida saúde da API, autenticação (400/401/403/409), listas e comunidades/posts.
+
+## Deploy (Render / Railway)
+
+O servidor detecta automaticamente o ambiente:
+- **Local:** com `SSL_KEY` e `SSL_CERT` definidos, sobe em HTTPS.
+- **Produção:** sem `SSL_KEY`/`SSL_CERT`, sobe em HTTP na porta `PORT` (o proxy da plataforma fornece o HTTPS).
+- **Banco:** aceita `DATABASE_URL` (e `DB_SSL=true` se o provedor exigir SSL).
+
 ## Status
 
 - [x] Servidor Express com HTTPS
@@ -314,6 +337,6 @@ dicionário fixo.
 - [x] Página do jogo, avaliações e listas (API + telas)
 - [x] Comunidades e posts (API + telas)
 - [x] Página Sobre
-- [ ] Docker (aplicação + banco; hoje o compose só sobe o banco)
-- [ ] Testes automatizados
-- [ ] Deploy
+- [x] Docker (aplicação + banco)
+- [x] Testes automatizados
+- [x] Preparação para deploy (HTTPS condicional e `DATABASE_URL`)

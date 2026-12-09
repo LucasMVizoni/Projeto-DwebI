@@ -19,5 +19,21 @@ services:
       timeout: 5s
       retries: 10
 
+  app:
+    build: .
+    container_name: gamerindex-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+    volumes:
+      - ./certs:/app/certs:ro
+
 volumes:
   pgdata:
