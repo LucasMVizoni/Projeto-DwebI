@@ -57,11 +57,18 @@ async function enviando(form, acao) {
   }
 }
 
+// Depois de entrar, volta para a página de onde o usuário veio (?voltar=/jogo.html?id=1).
+// Só aceita caminhos do próprio site, para ninguém usar o login para redirecionar para fora.
+function destinoApos() {
+  const voltar = new URLSearchParams(window.location.search).get('voltar');
+  return voltar && /^\/(?![\/\\])/.test(voltar) ? voltar : '/';
+}
+
 async function entrar(email, senha) {
   const { status, dados } = await chamarApi('/api/auth/login', { email, senha });
 
   if (status === 200) {
-    window.location.href = '/';
+    window.location.href = destinoApos();
   } else if (status === 401) {
     mostrarErro('E-mail ou senha inválidos.');
   } else if (status === 400) {
@@ -110,5 +117,5 @@ formCadastro.addEventListener('submit', (evento) => {
 
 // Quem já está logado não precisa ver esta página
 window.sessaoPromise.then((usuario) => {
-  if (usuario) window.location.href = '/';
+  if (usuario) window.location.href = destinoApos();
 });

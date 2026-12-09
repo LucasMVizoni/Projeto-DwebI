@@ -1,12 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler } from '../middlewares/asyncHandler.js';
-import {
-  buscarJogos,
-  listarPopulares,
-  obterJogo,
-  IgdbError,
-  IgdbNaoConfiguradoError,
-} from '../services/igdb.js';
+import { buscarJogos, listarPopulares, obterJogo } from '../services/igdb.js';
+import { traduzirDescricao } from '../services/traducao.js';
 
 const router = Router();
 
@@ -66,20 +61,16 @@ router.get('/:igdbId', asyncHandler(async (req, res) => {
   if (!jogo) {
     return res.status(404).json({ erro: 'Jogo não encontrado' });
   }
-  res.status(200).json(jogo);
+
+  // Descrição em português (DeepL). Se não der, segue o texto original em inglês.
+  const traduzida = await traduzirDescricao(jogo.igdb_id, jogo.descricao);
+  res.status(200).json({
+    ...jogo,
+    descricao: traduzida ?? jogo.descricao,
+    descricao_idioma: traduzida ? 'pt-BR' : 'en',
+  });
 }));
 
-// Erros da integração: 503 = não configurada, 502 = o IGDB/Twitch falhou
-router.use((err, req, res, next) => {
-  if (err instanceof IgdbNaoConfiguradoError) {
-    console.error(err.message);
-    return res.status(503).json({ erro: 'Integração com o IGDB não configurada' });
-  }
-  if (err instanceof IgdbError) {
-    console.error(err.message);
-    return res.status(502).json({ erro: 'Falha ao consultar o IGDB' });
-  }
-  next(err);
-});
+// Os erros do IGDB (502 e 503) são tratados em app.js, para valer em todas as rotas.
 
 export default router;

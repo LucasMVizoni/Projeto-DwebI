@@ -23,17 +23,21 @@ gamerindex-br/
 ├── public/                 Frontend (servido pelo Express)
 │   ├── index.html          Página inicial (busca fixa + catálogo)
 │   ├── login.html          Entrar / Criar conta
+│   ├── jogo.html           Página de um jogo (?id=): detalhes, listas e avaliações
+│   ├── listas.html         Minhas listas (?id= abre uma lista)
 │   ├── style.css
 │   ├── script.js           Tema claro/escuro e estado da sessão no cabeçalho
 │   ├── auth.js             Formulários de login e cadastro (fetch na API)
 │   ├── cards.js            Componente "card de jogo" (reutilizável)
-│   └── catalogo.js         Feed, busca e rolagem infinita da página inicial
+│   ├── catalogo.js         Feed, busca e rolagem infinita da página inicial
+│   ├── jogo.js             Lógica da página do jogo
+│   └── listas.js           Lógica da página de listas
 ├── src/
 │   ├── server.js           Sobe o servidor HTTPS
 │   ├── app.js              Configura o Express (middlewares e rotas)
-│   ├── routes/             auth.js, admin.js, games.js
+│   ├── routes/             auth.js, admin.js, games.js, reviews.js, lists.js
 │   ├── services/           igdb.js (cliente do IGDB: token, consultas, cache)
-│   ├── middlewares/        auth.js (requireAuth, requireAdmin), asyncHandler.js
+│   ├── middlewares/        auth.js (requireAuth, requireAdmin), asyncHandler.js, params.js
 │   └── db/                 pool.js, schema.sql, seed.sql
 ├── docker-compose.yml      Banco PostgreSQL
 ├── .env.example            Modelo das variáveis de ambiente
@@ -150,11 +154,33 @@ Todas as respostas são JSON. Erros têm o formato `{ "erro": "mensagem" }`.
 | GET | `/api/games?limit=&offset=` | público | 200 | 400, 502, 503 |
 | GET | `/api/games/search?q=&limit=&offset=` | público | 200 | 400, 502, 503 |
 | GET | `/api/games/:igdbId` | público | 200 | 400, 404, 502, 503 |
+| GET | `/api/games/:igdbId/reviews?limit=&offset=` | público | 200 | 400 |
+| GET | `/api/games/:igdbId/reviews/me` | logado | 200 | 401, 404 |
+| PUT | `/api/games/:igdbId/reviews/me` | logado | 201 (criou) / 200 (atualizou) | 400, 401, 404, 502, 503 |
+| DELETE | `/api/reviews/:id` | autor ou admin | 204 | 401, 403, 404 |
+| GET | `/api/lists?igdbId=` | logado | 200 | 400, 401 |
+| POST | `/api/lists` | logado | 201 | 400, 401, 409 |
+| GET | `/api/lists/:id?limit=&offset=` | dono | 200 | 400, 401, 403, 404 |
+| PATCH | `/api/lists/:id` | dono | 200 | 400, 401, 403, 404, 409 |
+| DELETE | `/api/lists/:id` | dono | 204 | 401, 403, 404 |
+| PUT | `/api/lists/:id/items/:igdbId` | dono | 201 (adicionou) / 200 (já estava) | 400, 401, 403, 404, 502, 503 |
+| DELETE | `/api/lists/:id/items/:igdbId` | dono | 204 | 401, 403, 404 |
+
+Notas sobre avaliações e listas:
+
+- Cada usuário tem **uma** avaliação por jogo (nota inteira de 0 a 10 e comentário de
+  até 2000 caracteres). Enviar de novo atualiza a avaliação.
+- A lista pública de avaliações traz o resumo (`total` e `media`) e **não** expõe e-mails.
+- Antes de gravar uma avaliação ou um item de lista, o servidor confirma no IGDB que o
+  jogo existe (404 se não existir). As listas são privadas: outro usuário recebe 403.
+- Ao abrir uma lista, os dados dos jogos são buscados no IGDB em lote. Se o IGDB falhar
+  para algum jogo, o item vem com `jogo: null` e continua podendo ser removido.
+- Limites: 50 listas por usuário; nome de lista único por usuário (409 se repetir).
 
 Códigos usados: **200** leitura/ação, **201** criação, **204** sem conteúdo,
 **400** dados inválidos ou JSON malformado, **401** sem autenticação, **403** sem
 permissão, **404** rota `/api/...` inexistente ou jogo não encontrado, **409**
-conflito (e-mail já cadastrado), **500** erro interno, **502** falha no IGDB ou na
+conflito (e-mail ou nome de lista já existente), **500** erro interno, **502** falha no IGDB ou na
 Twitch, **503** integração com o IGDB não configurada.
 
 Exemplo:
@@ -195,6 +221,17 @@ Client Secret para `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` no `.env`.
 - Cada jogo volta no formato do GamerIndex: `igdb_id`, `titulo`, `capa_url`,
   `descricao`, `lancamento`, `generos`, `plataformas` e `nota_igdb` (escala de 0 a 10).
 
+## Tradução para português
+
+O IGDB só tem descrições em inglês. O servidor traduz a descrição com a API do DeepL
+(`src/services/traducao.js`) quando alguém abre a página de um jogo e guarda o resultado
+em cache por 7 dias (500 mil caracteres/mês no plano gratuito). Os gêneros usam um
+dicionário fixo.
+
+- Coloque a chave no `.env`: `DEEPL_API_KEY=...` (chaves gratuitas terminam em `:fx`).
+- A chave é opcional: sem ela, ou se o DeepL falhar ou a cota acabar, a descrição aparece
+  em inglês (`descricao_idioma: "en"` na resposta) e o servidor pausa as tentativas por 1 hora.
+
 ## Frontend
 
 - Tema claro e escuro: segue o tema do sistema na primeira visita e a escolha do
@@ -215,7 +252,18 @@ Client Secret para `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` no `.env`.
 - **Cards modulares:** `cards.js` exporta `criarCard(jogo)`, que recebe um jogo no
   formato da API e devolve o `<li>` do card (capa, nota do IGDB, título, ano e gênero).
   Os dados entram como texto, nunca como HTML. O mesmo componente pode ser usado nas
-  listas e nas avaliações.
+  listas e nas avaliações. Aceita um botão opcional (`criarCard(jogo, { acao })`), usado
+  como "Remover" nas listas. O card inteiro é um link para `jogo.html?id=`.
+- **Página do jogo (`jogo.html?id=`):** capa, título, lançamento, gêneros, plataformas,
+  nota do IGDB, nota média da comunidade e descrição. Logado, o usuário marca em quais
+  listas o jogo está (ou cria uma lista nova já com o jogo), dá uma nota de 0 a 10 com
+  comentário opcional (o formulário vem preenchido se já avaliou) e pode apagar a própria
+  avaliação; o admin pode apagar qualquer uma. As avaliações da comunidade carregam de 10
+  em 10. Visitantes veem tudo, com um link "Entrar" que volta para a mesma página
+  (`login.html?voltar=...`, aceita só caminhos do próprio site).
+- **Minhas listas (`listas.html`):** menu com as listas do usuário e, ao lado, os jogos
+  da lista escolhida (20 por vez, "Carregar mais"). Dá para criar, renomear, excluir e
+  remover jogos. O link "minhas listas" aparece no menu quando há sessão.
 
 ## Status
 
@@ -226,7 +274,8 @@ Client Secret para `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` no `.env`.
 - [x] Página de login e cadastro
 - [x] Integração com IGDB (busca e detalhe de jogos pelo servidor)
 - [x] Catálogo na página inicial (destaque, busca fixa, cards modulares e rolagem infinita)
-- [ ] API REST dos recursos (avaliações, listas, comunidades)
+- [x] Página do jogo, avaliações e listas (API + telas)
+- [ ] Comunidades e posts (API + telas)
 - [ ] Docker (aplicação + banco; hoje o compose só sobe o banco)
 - [ ] Testes automatizados
 - [ ] Deploy

@@ -44,4 +44,11 @@ window.sessaoPromise.then((usuario) => {
     window.location.href = '/';
   });
   botaoLogin.after(botaoSair);
+
+  // Atalho para as listas do usuário, só no menu de quem está logado
+  const linkListas = document.createElement('a');
+  linkListas.href = '/listas.html';
+  linkListas.textContent = 'minhas listas';
+  if (window.location.pathname === '/listas.html') linkListas.setAttribute('aria-current', 'page');
+  document.querySelector('.nav').append(linkListas);
 });

@@ -4,6 +4,9 @@
 //
 // jogo = { igdb_id, titulo, capa_url, descricao, lancamento, generos[],
 //          plataformas[], nota_igdb }
+//
+// opcoes.acao (opcional) = { rotulo, aoClicar(jogo, li, botao) } adiciona um botão
+// abaixo do card (por exemplo "Remover" nas listas).
 
 function elemento(tag, classe, texto) {
   const el = document.createElement(tag);
@@ -12,18 +15,21 @@ function elemento(tag, classe, texto) {
   return el;
 }
 
-export function criarCard(jogo) {
+export function criarCard(jogo, { acao } = {}) {
   const li = elemento('li', 'card');
   li.dataset.igdbId = String(jogo.igdb_id);
 
-  const artigo = elemento('article', 'card-corpo');
+  // O card inteiro leva à página do jogo
+  const link = elemento('a', 'card-corpo');
+  link.href = `/jogo.html?id=${encodeURIComponent(jogo.igdb_id)}`;
 
-  // Capa (a proporção fixa evita que a grade "pule" quando a imagem carrega)
+  // Capa (a proporção fixa evita que a grade "pule" quando a imagem carrega).
+  // O texto do título já está dentro do link, então a imagem é decorativa (alt vazio).
   const capa = elemento('div', 'card-capa');
   if (jogo.capa_url) {
     const img = document.createElement('img');
     img.src = jogo.capa_url;
-    img.alt = `Capa de ${jogo.titulo}`;
+    img.alt = '';
     img.loading = 'lazy';
     img.decoding = 'async';
     img.width = 264;
@@ -51,8 +57,16 @@ export function criarCard(jogo) {
     info.append(elemento('p', 'card-meta', detalhes.join(' · ')));
   }
 
-  artigo.append(capa, info);
-  li.append(artigo);
+  link.append(capa, info);
+  li.append(link);
+
+  if (acao) {
+    const botao = elemento('button', 'card-acao', acao.rotulo);
+    botao.type = 'button';
+    botao.addEventListener('click', () => acao.aoClicar(jogo, li, botao));
+    li.append(botao);
+  }
+
   return li;
 }
 

@@ -4,6 +4,8 @@
 // aplicação (client credentials), guarda esse token em memória e o renova quando
 // está perto de expirar. Cada consulta ao IGDB leva o Client-ID e o token.
 
+import { traduzirGenero } from './traducao.js';
+
 const TOKEN_URL = 'https://id.twitch.tv/oauth2/token';
 const IGDB_URL = 'https://api.igdb.com/v4';
 
@@ -147,7 +149,7 @@ function normalizar(jogo) {
     lancamento: jogo.first_release_date
       ? new Date(jogo.first_release_date * 1000).toISOString().slice(0, 10)
       : null,
-    generos: (jogo.genres ?? []).map((g) => g.name),
+    generos: (jogo.genres ?? []).map((g) => traduzirGenero(g.name)),
     plataformas: (jogo.platforms ?? []).map((p) => p.name),
     // total_rating vai de 0 a 100; aqui usamos a mesma escala 0 a 10 das avaliações
     nota_igdb: jogo.total_rating != null ? Math.round(jogo.total_rating) / 10 : null,
@@ -219,7 +221,7 @@ export async function listarPopulares(limite = 20, offset = 0) {
 
 // Devolve o jogo, ou null se o IGDB não o conhece
 export async function obterJogo(igdbId) {
-  const chave = `jogo:${igdbId}`;
+  const chave = `jogo:${Number(igdbId)}`;
 
   const guardado = lerCache(chave);
   if (guardado) return guardado;
@@ -230,4 +232,34 @@ export async function obterJogo(igdbId) {
   const jogo = normalizar(lista[0]);
   gravarCache(chave, jogo, CACHE_DETALHE_MS);
   return jogo;
+}
+
+// Vários jogos de uma vez (listas, avaliações). Devolve um Map igdb_id -> jogo.
+// Ids que o IGDB não conhece ficam de fora do Map. Usa o cache e, para o que
+// falta, faz uma consulta por bloco de 50 ids.
+export async function obterJogos(ids) {
+  const unicos = [...new Set(ids.map(Number))];
+  const encontrados = new Map();
+  const faltando = [];
+
+  for (const id of unicos) {
+    const guardado = lerCache(`jogo:${id}`);
+    if (guardado) encontrados.set(id, guardado);
+    else faltando.push(id);
+  }
+
+  for (let i = 0; i < faltando.length; i += 50) {
+    const bloco = faltando.slice(i, i + 50);
+    const lista = await consultar(
+      'games',
+      `fields ${CAMPOS}; where id = (${bloco.join(',')}); limit ${bloco.length};`
+    );
+    for (const item of lista) {
+      const jogo = normalizar(item);
+      gravarCache(`jogo:${jogo.igdb_id}`, jogo, CACHE_DETALHE_MS);
+      encontrados.set(jogo.igdb_id, jogo);
+    }
+  }
+
+  return encontrados;
 }
