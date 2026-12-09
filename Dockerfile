@@ -10,4 +10,7 @@ COPY public ./public
 
 EXPOSE 3000
 
+# Não roda como root
+USER node
+
 CMD ["node", "src/server.js"]

@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
 import pool from './db/pool.js';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
@@ -15,6 +16,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
 // Middlewares globais
+// Atrás de um proxy (Render, Railway), o IP real vem no X-Forwarded-For.
+// Só ative com TRUST_PROXY=1, senão o cliente poderia forjar esse cabeçalho.
+if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+
 app.use(express.json());
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, '..', 'public')));
@@ -34,6 +39,17 @@ app.get('/api/health/db', async (req, res, next) => {
 });
 
 // Rotas da API
+// Limite contra tentativas de adivinhar senha: conta só as respostas de erro
+const limiteLogin = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { erro: 'Muitas tentativas de login. Tente de novo em alguns minutos.' },
+});
+app.use('/api/auth/login', limiteLogin);
+
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/games', gamesRoutes);

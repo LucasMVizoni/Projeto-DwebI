@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import bcrypt from 'bcryptjs';
 import app from '../src/app.js';
 import pool from '../src/db/pool.js';
 
@@ -10,6 +11,7 @@ let baseUrl;
 const sufixo = Date.now();
 const emailUser1 = `teste1_${sufixo}@exemplo.com`;
 const emailUser2 = `teste2_${sufixo}@exemplo.com`;
+const emailAdmin = `admin_${sufixo}@exemplo.com`;
 const senhaPadrao = 'senhaforte123';
 
 let cookieUser1 = '';
@@ -53,9 +55,17 @@ before(async () => {
 });
 
 after(async () => {
-  await pool.query('DELETE FROM users WHERE email = ANY($1)', [[emailUser1, emailUser2]]);
+  await pool.query('DELETE FROM users WHERE email = ANY($1)', [[emailUser1, emailUser2, emailAdmin]]);
   await new Promise((resolve) => server.close(resolve));
   await pool.end();
+});
+
+// Cria um admin próprio para o teste: não depende de SENHA_ADMIN nem do seed.
+before(async () => {
+  await pool.query(
+    `INSERT INTO users (nome, email, senha_hash, role) VALUES ('Admin de teste', $1, $2, 'admin')`,
+    [emailAdmin, bcrypt.hashSync(senhaPadrao, 4)]
+  );
 });
 
 describe('Saúde e rotas inexistentes', () => {
@@ -144,7 +154,7 @@ describe('Autenticação e perfis (400, 401, 403, 409)', () => {
 
     const lAdmin = await req('/api/auth/login', {
       metodo: 'POST',
-      corpo: { email: 'admin@gamerindex.br', senha: 'senha123' },
+      corpo: { email: emailAdmin, senha: senhaPadrao },
     });
     assert.equal(lAdmin.status, 200);
     cookieAdmin = extrairCookie(lAdmin.headers);

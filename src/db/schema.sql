@@ -112,3 +112,4 @@ CREATE INDEX idx_reviews_igdb ON reviews(igdb_id);
 CREATE INDEX idx_posts_community ON posts(community_id, criado_em DESC);
 CREATE INDEX idx_community_requests_community ON community_requests(community_id, criado_em);
 CREATE INDEX idx_community_games_community ON community_games(community_id);
+CREATE INDEX idx_community_members_user ON community_members(user_id);
