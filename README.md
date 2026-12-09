@@ -669,6 +669,9 @@ O servidor detecta automaticamente o ambiente:
 - **Banco:** aceita `DATABASE_URL` (e `DB_SSL=true` se o provedor exigir SSL).
 - **IP real:** atrás do proxy da plataforma, defina `TRUST_PROXY=1` para o limite de login contar o IP do cliente (e não o do proxy).
 
+Deploy no Render: [gamerindex-br](https://gamerindex-br.onrender.com/)
+
+
 ## Status
 
 - [x] Servidor Express com HTTPS
@@ -684,3 +687,4 @@ O servidor detecta automaticamente o ambiente:
 - [x] Docker (aplicação + banco)
 - [x] Testes automatizados
 - [x] Preparação para deploy (HTTPS condicional e `DATABASE_URL`)
+- [x] Deploy
