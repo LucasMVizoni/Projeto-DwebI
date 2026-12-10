@@ -1,3 +1,4 @@
+// Rotas de jogos. Os dados vêm do IGDB, por meio do serviço igdb.js. Montadas em /api/games.
 import { Router } from 'express';
 import { asyncHandler } from '../middlewares/asyncHandler.js';
 import { buscarJogos, listarPopulares, obterJogo } from '../services/igdb.js';
@@ -5,9 +6,11 @@ import { traduzirDescricao } from '../services/traducao.js';
 
 const router = Router();
 
+// Maior offset aceito na paginação (evita pedidos enormes ao IGDB)
 const OFFSET_MAX = 1000;
 
-// Lê limit e offset da URL. Devolve { limite, offset } ou { erro }.
+// Lê limit e offset da URL. limitePadrao vale quando limit não é enviado.
+// Devolve { limite, offset } ou { erro }.
 function lerPaginacao(query, limitePadrao) {
   let limite = limitePadrao;
   if (query.limit !== undefined) {
@@ -38,6 +41,7 @@ router.get('/', asyncHandler(async (req, res) => {
 }));
 
 // GET /api/games/search?q=zelda&limit=12&offset=0  ->  200 | 400 | 502 | 503
+// Busca jogos pelo nome. Normaliza espaços e exige entre 2 e 100 caracteres.
 router.get('/search', asyncHandler(async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.replace(/\s+/g, ' ').trim() : '';
   if (q.length < 2 || q.length > 100) {
@@ -51,6 +55,7 @@ router.get('/search', asyncHandler(async (req, res) => {
 }));
 
 // GET /api/games/:igdbId  ->  200 | 400 | 404 | 502 | 503
+// Detalhes de um jogo. A descrição vem em português quando o DeepL consegue traduzir.
 router.get('/:igdbId', asyncHandler(async (req, res) => {
   const { igdbId } = req.params;
   if (!/^\d{1,9}$/.test(igdbId)) {

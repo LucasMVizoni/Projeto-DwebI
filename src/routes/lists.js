@@ -1,3 +1,5 @@
+// Rotas de listas pessoais ("quero jogar", "favoritos" etc.). Montadas em /api/lists.
+// O banco guarda só o nome da lista e os igdb_id dos jogos; os dados dos jogos vêm do IGDB.
 import { Router } from 'express';
 import pool from '../db/pool.js';
 import { asyncHandler } from '../middlewares/asyncHandler.js';
@@ -13,13 +15,15 @@ import {
 // Montado em /api/lists. Todas as rotas exigem login (401) e só o dono mexe na lista (403).
 const router = Router();
 
+// Limite de listas por usuário, para evitar abuso
 const MAX_LISTAS_POR_USUARIO = 50;
 
-router.use(requireAuth);
+router.use(requireAuth); // todas as rotas abaixo exigem login
 router.param('id', paramId);
 router.param('igdbId', paramIgdbId);
 
 // Valida nome e descrição. "parcial" é para o PATCH, em que os campos são opcionais.
+// Devolve { erros, dados }: erros é a lista de problemas; dados são os valores já limpos.
 function validarCampos(corpo, parcial) {
   const erros = [];
   const dados = {};
@@ -49,7 +53,8 @@ function validarCampos(corpo, parcial) {
   return { erros, dados };
 }
 
-// Busca a lista e confere o dono. Se algo estiver errado, já responde (404/403) e devolve null.
+// Busca a lista pelo id em req.recursoId e confere se ela é do usuário logado.
+// Se não existir (404) ou for de outro usuário (403), responde aqui e devolve null.
 async function buscarLista(req, res) {
   const { rows } = await pool.query(
     'SELECT id, user_id, nome, descricao, criado_em FROM lists WHERE id = $1',
@@ -66,6 +71,7 @@ async function buscarLista(req, res) {
   return rows[0];
 }
 
+// Remove user_id da lista antes de devolvê-la ao cliente
 function publica(lista) {
   const { user_id, ...resto } = lista;
   return resto;
@@ -82,6 +88,7 @@ router.get('/', asyncHandler(async (req, res) => {
     igdbId = Number(req.query.igdbId);
   }
 
+  // Conta os itens de cada lista e, se igdbId foi enviado, marca se o jogo está nela
   const { rows } = await pool.query(
     `SELECT l.id, l.nome, l.descricao, l.criado_em,
             COUNT(li.igdb_id)::int AS total,
@@ -97,6 +104,7 @@ router.get('/', asyncHandler(async (req, res) => {
 }));
 
 // POST /api/lists  ->  201 | 400 | 401 | 409
+// Cria uma lista vazia. Nome repetido para o mesmo usuário dá 409.
 router.post('/', asyncHandler(async (req, res) => {
   const { erros, dados } = validarCampos(req.body ?? {}, false);
   if (erros.length) {
@@ -116,7 +124,7 @@ router.post('/', asyncHandler(async (req, res) => {
     );
     res.status(201).json({ ...rows[0], total: 0 });
   } catch (err) {
-    if (err.code === '23505') {
+    if (err.code === '23505') { // violação de UNIQUE (user_id, nome)
       return res.status(409).json({ erro: 'Você já tem uma lista com esse nome' });
     }
     throw err;
@@ -133,6 +141,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
   const lista = await buscarLista(req, res);
   if (!lista) return;
 
+  // Total de itens (para a paginação) e a página de itens (só os igdb_id)
   const total = await pool.query('SELECT COUNT(*)::int AS total FROM list_items WHERE list_id = $1', [lista.id]);
   const itens = await pool.query(
     `SELECT igdb_id, adicionado_em FROM list_items
@@ -142,6 +151,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
     [lista.id, pag.limite, pag.offset]
   );
 
+  // Busca os dados dos jogos no IGDB de uma vez. Se falhar, segue sem eles.
   let jogos = new Map();
   try {
     jogos = await obterJogos(itens.rows.map((item) => item.igdb_id));
@@ -156,12 +166,13 @@ router.get('/:id', asyncHandler(async (req, res) => {
     itens: itens.rows.map((item) => ({
       igdb_id: item.igdb_id,
       adicionado_em: item.adicionado_em,
-      jogo: jogos.get(item.igdb_id) ?? null,
+      jogo: jogos.get(item.igdb_id) ?? null, // null quando o IGDB não respondeu para este jogo
     })),
   });
 }));
 
 // PATCH /api/lists/:id  ->  200 | 400 | 401 | 403 | 404 | 409
+// Altera nome e/ou descrição. Campos que não vierem continuam como estavam.
 router.patch('/:id', asyncHandler(async (req, res) => {
   const corpo = req.body ?? {};
   const { erros, dados } = validarCampos(corpo, true);
@@ -172,6 +183,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   const lista = await buscarLista(req, res);
   if (!lista) return;
 
+  // Usa o valor novo quando ele veio, senão mantém o atual
   const nome = dados.nome ?? lista.nome;
   const descricao = corpo.descricao !== undefined ? dados.descricao : lista.descricao;
 
@@ -191,6 +203,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
 }));
 
 // DELETE /api/lists/:id  ->  204 | 401 | 403 | 404
+// Apaga a lista. Os itens são apagados junto, pelo ON DELETE CASCADE do banco.
 router.delete('/:id', asyncHandler(async (req, res) => {
   const lista = await buscarLista(req, res);
   if (!lista) return;
@@ -200,6 +213,7 @@ router.delete('/:id', asyncHandler(async (req, res) => {
 }));
 
 // PUT /api/lists/:id/items/:igdbId  ->  201 (adicionou) | 200 (já estava) | 400 | 401 | 403 | 404 | 502 | 503
+// Adiciona um jogo à lista. Antes confere no IGDB que o jogo existe.
 router.put('/:id/items/:igdbId', asyncHandler(async (req, res) => {
   const lista = await buscarLista(req, res);
   if (!lista) return;
@@ -207,6 +221,7 @@ router.put('/:id/items/:igdbId', asyncHandler(async (req, res) => {
   const jogo = await obterJogo(req.igdbId);
   if (!jogo) return res.status(404).json({ erro: 'Jogo não encontrado' });
 
+  // ON CONFLICT DO NOTHING: se o jogo já estava na lista, RETURNING volta vazio
   const { rows } = await pool.query(
     `INSERT INTO list_items (list_id, igdb_id) VALUES ($1, $2)
      ON CONFLICT DO NOTHING
@@ -219,6 +234,7 @@ router.put('/:id/items/:igdbId', asyncHandler(async (req, res) => {
 }));
 
 // DELETE /api/lists/:id/items/:igdbId  ->  204 | 401 | 403 | 404
+// Remove um jogo da lista. Se o jogo não estava lá, responde 404.
 router.delete('/:id/items/:igdbId', asyncHandler(async (req, res) => {
   const lista = await buscarLista(req, res);
   if (!lista) return;

@@ -1,8 +1,10 @@
 // Página de um jogo: dados do IGDB, nota da comunidade, listas e avaliações.
 // Tudo que vem de fora entra na página como texto (textContent), nunca como HTML.
 
+// Quantas avaliações mostrar por página.
 const POR_PAGINA = 10;
 
+// Id do jogo vem da URL (jogo.html?id=123).
 const idJogo = Number(new URLSearchParams(window.location.search).get('id'));
 
 const estado = document.getElementById('jogo-estado');
@@ -14,6 +16,7 @@ const listaAvaliacoes = document.getElementById('avaliacoes');
 const statusAvaliacoes = document.getElementById('avaliacoes-status');
 const botaoMais = document.getElementById('avaliacoes-mais');
 
+// Estado da página: usuário logado, paginação das avaliações e a função que atualiza a minha avaliação.
 let sessao = null;           // usuário logado, ou null
 let avaliacoesCarregadas = 0;
 let avaliacoesTotal = 0;
@@ -21,6 +24,7 @@ let aoMudarMinhaAvaliacao = () => {};
 
 // --- utilidades ---------------------------------------------------------
 
+// Atalho para criar elementos com classe e texto (sempre via textContent).
 function el(tag, classe, texto) {
   const e = document.createElement(tag);
   if (classe) e.className = classe;
@@ -28,6 +32,7 @@ function el(tag, classe, texto) {
   return e;
 }
 
+// Chamada à API: envia JSON, devolve { status, dados } sem lançar erro em respostas 4xx/5xx.
 async function api(caminho, { metodo = 'GET', corpo } = {}) {
   const resposta = await fetch(caminho, {
     method: metodo,
@@ -43,6 +48,7 @@ async function api(caminho, { metodo = 'GET', corpo } = {}) {
   return { status: resposta.status, dados };
 }
 
+// Link para a página de login que volta para esta página depois de entrar.
 function linkEntrar() {
   const voltar = encodeURIComponent(window.location.pathname + window.location.search);
   const a = el('a', 'botao-link', 'Entrar');
@@ -50,6 +56,7 @@ function linkEntrar() {
   return a;
 }
 
+// Converte o código HTTP em mensagem amigável.
 function mensagemDeErro(status) {
   if (status === 503) return 'O catálogo ainda não está configurado (faltam as credenciais do IGDB).';
   if (status === 502) return 'Não foi possível falar com o IGDB agora.';
@@ -57,10 +64,12 @@ function mensagemDeErro(status) {
   return 'Algo deu errado. Tente novamente.';
 }
 
+// Converte AAAA-MM-DD para DD/MM/AAAA.
 function formatarData(iso) {
   return new Date(iso).toLocaleDateString('pt-BR');
 }
 
+// Mostra uma mensagem de aviso (erro, sucesso ou info) dentro do container indicado.
 function mostrarAviso(container, texto, tipo) {
   let aviso = container.querySelector('.aviso');
   if (!aviso) {
@@ -72,12 +81,14 @@ function mostrarAviso(container, texto, tipo) {
   aviso.textContent = texto;
 }
 
+// Esconde o aviso.
 function limparAviso(container) {
   container.querySelector('.aviso')?.remove();
 }
 
 // --- jogo ---------------------------------------------------------------
 
+// Preenche a página com os dados do jogo (capa, título, gêneros, descrição, etc.).
 function mostrarJogo(jogo) {
   document.title = `${jogo.titulo} | GamerIndex BR`;
   document.getElementById('jogo-titulo').textContent = jogo.titulo;
@@ -120,6 +131,7 @@ function mostrarJogo(jogo) {
 
 // --- resumo da comunidade e lista de avaliações -------------------------
 
+// Mostra a nota média da comunidade e o total de avaliações.
 function mostrarResumo({ media, total }) {
   const alvo = document.getElementById('nota-comunidade');
   if (total === 0) {
@@ -129,6 +141,7 @@ function mostrarResumo({ media, total }) {
   }
 }
 
+// Monta o item de uma avaliação (nota, texto, autor e data).
 function criarAvaliacao(av) {
   const li = el('li', 'avaliacao');
 
@@ -163,6 +176,7 @@ function criarAvaliacao(av) {
   return li;
 }
 
+// Carrega a próxima página de avaliações. 'recomecar' apaga a lista e volta para a primeira página.
 async function carregarAvaliacoes(recomecar) {
   if (recomecar) {
     avaliacoesCarregadas = 0;
@@ -189,10 +203,12 @@ async function carregarAvaliacoes(recomecar) {
   statusAvaliacoes.textContent = avaliacoesTotal === 0 ? 'Ninguém avaliou este jogo ainda.' : '';
 }
 
+// Botão 'Ver mais' das avaliações.
 botaoMais.addEventListener('click', () => carregarAvaliacoes(false));
 
 // --- minha avaliação ----------------------------------------------------
 
+// Mostra o formulário para o usuário avaliar o jogo, ou a própria avaliação já feita, para editar ou remover.
 async function montarFormularioAvaliacao() {
   const area = document.getElementById('avaliar-conteudo');
   area.replaceChildren();
@@ -279,6 +295,7 @@ async function montarFormularioAvaliacao() {
 
 // --- listas -------------------------------------------------------------
 
+// Monta a área 'Adicionar às listas': uma caixa para cada lista do usuário, marcada se o jogo já está nela.
 async function montarListas() {
   const area = document.getElementById('listas-conteudo');
   area.replaceChildren();
@@ -381,6 +398,7 @@ async function montarListas() {
 
 // --- início -------------------------------------------------------------
 
+// Carrega o jogo, a sessão do usuário e as seções da página. Também usado pelo botão 'Tentar novamente'.
 async function iniciar() {
   caixaErro.hidden = true;
   artigo.hidden = true;
@@ -422,5 +440,7 @@ async function iniciar() {
   await Promise.all([montarFormularioAvaliacao(), montarListas(), carregarAvaliacoes(true)]);
 }
 
+// Botão de recarregar quando algo falha ao abrir a página.
 botaoTentar.addEventListener('click', iniciar);
+// Começa a carregar a página assim que o script é lido.
 iniciar();

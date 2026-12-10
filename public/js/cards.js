@@ -8,6 +8,7 @@
 // opcoes.acao (opcional) = { rotulo, aoClicar(jogo, li, botao) } adiciona um botão
 // abaixo do card (por exemplo "Remover" nas listas).
 
+// Atalho para criar um elemento HTML com classe e texto (sempre via textContent).
 function elemento(tag, classe, texto) {
   const el = document.createElement(tag);
   if (classe) el.className = classe;
@@ -15,6 +16,7 @@ function elemento(tag, classe, texto) {
   return el;
 }
 
+// Monta o <li> de um jogo: capa, título, ano, gêneros, nota e (se houver) o botão de ação.
 export function criarCard(jogo, { acao } = {}) {
   const li = elemento('li', 'card');
   li.dataset.igdbId = String(jogo.igdb_id);
@@ -71,6 +73,7 @@ export function criarCard(jogo, { acao } = {}) {
 }
 
 // Cartão de "carregando", mostrado enquanto a próxima página não chega
+// Cria um card vazio animado (esqueleto) usado enquanto os jogos carregam.
 export function criarEsqueleto() {
   const li = elemento('li', 'card esqueleto');
   li.setAttribute('aria-hidden', 'true');

@@ -1,3 +1,4 @@
+// Rotas exclusivas do administrador. Montadas em /api/admin.
 import { Router } from 'express';
 import pool from '../db/pool.js';
 import { asyncHandler } from '../middlewares/asyncHandler.js';
@@ -9,6 +10,7 @@ const router = Router();
 router.use(requireAuth, requireAdmin);
 
 // GET /api/admin/users  ->  200 | 401 | 403
+// Lista todos os usuários. Não inclui o hash da senha.
 router.get('/users', asyncHandler(async (req, res) => {
   const { rows } = await pool.query(
     'SELECT id, nome, email, role, criado_em FROM users ORDER BY id'

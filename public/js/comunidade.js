@@ -3,10 +3,14 @@
 // Tudo que vem de fora entra no DOM como texto (textContent), nunca como HTML.
 import { criarCard } from './cards.js';
 
+// Quantas comunidades ou publicações carregar por vez.
 const POR_PAGINA = 20;
 
+// Atalho para document.getElementById.
 const $ = (id) => document.getElementById(id);
 
+// Referências aos elementos da página, agrupadas por área: aviso, explorar, formulário,
+// filtros, detalhe do grupo, painel do dono, membros e publicações.
 const aviso = $('comunidade-aviso');
 const secaoExplorar = $('comunidades-explorar');
 const secaoDetalhe = $('comunidade-detalhe');
@@ -59,10 +63,13 @@ const detalhePosts = $('detalhe-posts');
 const postsStatus = $('posts-status');
 const btnMaisPosts = $('posts-mais');
 
+// Estado geral: usuário logado e lista de gêneros vinda da API.
 let sessao = null;
 let generosDisponiveis = [];
 
 // Estado da listagem
+// Estado da listagem: filtro atual ('todas' ou 'minhas') e paginação.
+// tokenLista descarta respostas de uma listagem que já foi substituída por outra.
 let filtroEscopo = 'todas';
 let comunidadesCarregadas = 0;
 let comunidadesTotal = 0;
@@ -70,10 +77,12 @@ let carregandoLista = false;
 let tokenLista = 0;
 
 // Estado do formulário criar/editar
+// Estado do formulário de criar/editar: id do grupo em edição (null = criando) e jogos escolhidos.
 let editandoId = null;
 let jogosSelecionados = []; // [{ igdb_id, titulo }]
 
 // Estado do detalhe
+// Estado do detalhe: grupo aberto, paginação das publicações e tokenDetalhe (mesmo papel do tokenLista).
 let comunidadeAtual = null;
 let postsCarregados = 0;
 let postsTotal = 0;
@@ -82,6 +91,7 @@ let tokenDetalhe = 0;
 
 // --- utilidades ---------------------------------------------------------
 
+// Atalho para criar elementos com classe e texto (sempre via textContent).
 function el(tag, classe, texto) {
   const e = document.createElement(tag);
   if (classe) e.className = classe;
@@ -89,6 +99,7 @@ function el(tag, classe, texto) {
   return e;
 }
 
+// Chamada à API: envia JSON e devolve { status, dados }.
 async function api(caminho, { metodo = 'GET', corpo } = {}) {
   const resposta = await fetch(caminho, {
     method: metodo,
@@ -104,6 +115,7 @@ async function api(caminho, { metodo = 'GET', corpo } = {}) {
   return { status: resposta.status, dados };
 }
 
+// Mostra um aviso no topo da página. tipo = 'erro' ou 'sucesso'. Texto vazio esconde o aviso.
 function mostrarAviso(texto, tipo = 'erro') {
   if (!texto) {
     aviso.textContent = '';
@@ -116,6 +128,7 @@ function mostrarAviso(texto, tipo = 'erro') {
   aviso.hidden = false;
 }
 
+// Converte a resposta de erro da API em mensagem para o usuário.
 function mensagemDeErro(r) {
   if (r.dados?.detalhes?.length) return r.dados.detalhes.join('; ');
   if (r.dados?.erro) return r.dados.erro;
@@ -124,10 +137,12 @@ function mensagemDeErro(r) {
   return 'Algo deu errado. Tente novamente.';
 }
 
+// Converte AAAA-MM-DD para DD/MM/AAAA.
 function formatarData(iso) {
   return new Date(iso).toLocaleDateString('pt-BR');
 }
 
+// Lê ?id= da URL (grupo aberto) e ?convite= (entrada por convite).
 function lerParametrosUrl() {
   const params = new URLSearchParams(window.location.search);
   const idRaw = Number(params.get('id'));
@@ -136,12 +151,14 @@ function lerParametrosUrl() {
   return { id, convite };
 }
 
+// URL atual, usada como destino depois de um login.
 function urlVoltarAtual() {
   return encodeURIComponent(window.location.pathname + window.location.search);
 }
 
 // --- gêneros e formulário criar/editar ----------------------------------
 
+// Busca a lista de gêneros aceitos e preenche o filtro e as caixas de marcação do formulário.
 async function carregarGeneros() {
   const r = await api('/api/communities/genres');
   if (r.status !== 200 || !Array.isArray(r.dados)) return;
@@ -158,6 +175,7 @@ async function carregarGeneros() {
   desenharCheckboxesGeneros([]);
 }
 
+// Desenha uma caixa de marcação por gênero, já marcando os que o grupo tem.
 function desenharCheckboxesGeneros(selecionados) {
   const marcados = new Set(selecionados);
   caixaGeneros.replaceChildren();
@@ -172,10 +190,12 @@ function desenharCheckboxesGeneros(selecionados) {
   }
 }
 
+// Devolve a lista dos gêneros marcados no formulário.
 function generosMarcados() {
   return [...caixaGeneros.querySelectorAll('input:checked')].map((cb) => cb.value);
 }
 
+// Lista os jogos escolhidos para o grupo, com botão para remover cada um.
 function desenharJogosSelecionados() {
   listaJogosSelecionados.replaceChildren();
   for (const j of jogosSelecionados) {
@@ -193,6 +213,7 @@ function desenharJogosSelecionados() {
   }
 }
 
+// Abre o formulário de criar (comunidade = null) ou editar (comunidade = grupo existente).
 function abrirFormulario(comunidade = null) {
   mostrarAviso('');
   editandoId = comunidade ? comunidade.id : null;
@@ -223,11 +244,13 @@ function abrirFormulario(comunidade = null) {
   inputNome.focus();
 }
 
+// Esconde o formulário e limpa a busca de jogos.
 function fecharFormulario() {
   painelForm.hidden = true;
   editandoId = null;
 }
 
+// Busca jogos no IGDB (pela própria API do GamerIndex) para adicionar ao grupo.
 async function buscarJogosParaGrupo() {
   const q = inputJogoBusca.value.trim();
   resultadosJogos.replaceChildren();
@@ -279,6 +302,7 @@ async function buscarJogosParaGrupo() {
   }
 }
 
+// Buscar jogo pelo botão ou pela tecla Enter no campo.
 btnJogoBuscar.addEventListener('click', buscarJogosParaGrupo);
 inputJogoBusca.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter') {
@@ -289,6 +313,7 @@ inputJogoBusca.addEventListener('keydown', (ev) => {
 
 $('form-comunidade-cancelar').addEventListener('click', fecharFormulario);
 
+// Envia o formulário: cria (POST) ou atualiza (PATCH) o grupo, conforme editandoId.
 formComunidade.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   mostrarAviso('');
@@ -330,6 +355,7 @@ formComunidade.addEventListener('submit', async (ev) => {
 
 // --- listagem de comunidades --------------------------------------------
 
+// Monta o card de um grupo na lista de explorar: nome, descrição, contadores e botão de ação.
 function cardComunidade(c) {
   const li = el('li', 'comunidade-card');
 
@@ -373,6 +399,8 @@ function cardComunidade(c) {
   return li;
 }
 
+// Carrega a lista de grupos com os filtros atuais. reiniciar = true recomeça da primeira página.
+// Usa tokenLista para ignorar respostas antigas.
 async function carregarLista({ reiniciar = false } = {}) {
   if (reiniciar) {
     tokenLista++;
@@ -425,12 +453,14 @@ async function carregarLista({ reiniciar = false } = {}) {
   btnMaisComunidades.hidden = comunidadesCarregadas >= comunidadesTotal;
 }
 
+// Filtros: busca por texto, gênero e escopo (todas ou minhas).
 formFiltro.addEventListener('submit', (ev) => {
   ev.preventDefault();
   mostrarAviso('');
   carregarLista({ reiniciar: true });
 });
 
+// Trocar o gênero refaz a listagem.
 filtroGenero.addEventListener('change', () => {
   mostrarAviso('');
   carregarLista({ reiniciar: true });
@@ -452,8 +482,10 @@ tabMinhas.addEventListener('click', () => {
 
 btnMaisComunidades.addEventListener('click', () => carregarLista());
 
+// Botão 'Nova comunidade' abre o formulário em branco.
 btnNova.addEventListener('click', () => abrirFormulario(null));
 
+// Entrar num grupo particular digitando apenas o código do convite.
 formConviteRapido.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const codigo = inputConviteRapido.value.trim();
@@ -466,6 +498,7 @@ formConviteRapido.addEventListener('submit', async (ev) => {
 
 // --- detalhe da comunidade ----------------------------------------------
 
+// Mostra a lista de grupos (tela inicial da página).
 function mostrarExplorar(empurrarHistorico = false) {
   tokenDetalhe++;
   comunidadeAtual = null;
@@ -483,6 +516,7 @@ $('btn-voltar-comunidades').addEventListener('click', (ev) => {
   mostrarExplorar(true);
 });
 
+// Abre a tela de detalhe de um grupo e atualiza a URL (?id=).
 async function abrirComunidade(id, empurrarHistorico = false) {
   const token = ++tokenDetalhe;
   secaoExplorar.hidden = true;
@@ -511,6 +545,8 @@ async function abrirComunidade(id, empurrarHistorico = false) {
   desenharDetalhe(token);
 }
 
+// Preenche a tela de detalhe com os dados do grupo. Se o grupo for particular e o usuário não for membro,
+// mostra só a mensagem de acesso restrito.
 function desenharDetalhe(token) {
   const c = comunidadeAtual;
   document.title = `${c.nome} | Comunidades | GamerIndex BR`;
@@ -581,6 +617,7 @@ function desenharDetalhe(token) {
   carregarPosts(token, { reiniciar: true });
 }
 
+// Mostra os botões certos para o visitante: entrar, pedir entrada, sair, editar ou apagar.
 function desenharAcoesDetalhe() {
   const c = comunidadeAtual;
   const acoes = $('detalhe-acoes');
@@ -629,6 +666,7 @@ function desenharAcoesDetalhe() {
   acoes.append(btnEntrar);
 }
 
+// Mostra os jogos do grupo (capa e título vindos do IGDB).
 function desenharJogosGrupo() {
   const grade = $('detalhe-jogos');
   const vazioJogos = $('detalhe-jogos-vazio');
@@ -653,6 +691,7 @@ function desenharJogosGrupo() {
   }
 }
 
+// Lista os membros do grupo. O dono aparece marcado e o dono vê botão para expulsar.
 function desenharMembros() {
   detalheMembros.replaceChildren();
   const c = comunidadeAtual;
@@ -681,6 +720,7 @@ function desenharMembros() {
 
 // --- ações de participação / dono ---------------------------------------
 
+// Entra num grupo público, ou pede entrada num particular (sem código).
 async function entrarNoGrupo(codigo = null) {
   if (!comunidadeAtual) return;
   mostrarAviso('');
@@ -703,6 +743,7 @@ async function entrarNoGrupo(codigo = null) {
   await abrirComunidade(id, false);
 }
 
+// Entrar num grupo particular com código de convite digitado na própria página do grupo.
 formConviteDetalhe.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const codigo = inputConviteDetalhe.value.trim();
@@ -714,6 +755,7 @@ formConviteDetalhe.addEventListener('submit', async (ev) => {
   inputConviteDetalhe.value = '';
 });
 
+// Aceita um convite (link ?convite=) e entra no grupo.
 async function aceitarConvite(codigo) {
   mostrarAviso('');
   const r = await api(`/api/communities/invites/${encodeURIComponent(codigo)}/accept`, {
@@ -728,6 +770,7 @@ async function aceitarConvite(codigo) {
   mostrarAviso(`Você entrou em "${r.dados.nome}"!`, 'ok');
 }
 
+// O usuário cancela o pedido de entrada que enviou.
 async function cancelarMeuPedido() {
   if (!comunidadeAtual || !sessao) return;
   mostrarAviso('');
@@ -740,6 +783,7 @@ async function cancelarMeuPedido() {
   await abrirComunidade(id, false);
 }
 
+// O membro sai do grupo.
 async function sairDoGrupo() {
   if (!comunidadeAtual) return;
   if (!window.confirm(`Sair da comunidade "${comunidadeAtual.nome}"?`)) return;
@@ -754,6 +798,7 @@ async function sairDoGrupo() {
   mostrarAviso('Você saiu da comunidade.', 'ok');
 }
 
+// O dono expulsa um membro depois de confirmar.
 async function expulsarMembro(membro) {
   if (!comunidadeAtual) return;
   if (!window.confirm(`Expulsar ${membro.nome} do grupo "${comunidadeAtual.nome}"?`)) return;
@@ -768,6 +813,7 @@ async function expulsarMembro(membro) {
   mostrarAviso(`${membro.nome} foi expulso do grupo.`, 'ok');
 }
 
+// O dono apaga o grupo depois de confirmar. Volta para a lista.
 async function apagarGrupo() {
   if (!comunidadeAtual) return;
   if (!window.confirm(`Apagar permanentemente o grupo "${comunidadeAtual.nome}" e todas as publicações?`)) return;
@@ -784,6 +830,7 @@ async function apagarGrupo() {
 
 // --- pedidos e convites (dono) ------------------------------------------
 
+// Carrega pedidos de entrada e convites. Só é chamado quando o usuário é o dono.
 async function carregarPainelDono(token) {
   const id = comunidadeAtual.id;
   const [reqRes, invRes] = await Promise.all([
@@ -796,6 +843,7 @@ async function carregarPainelDono(token) {
   if (invRes.status === 200) desenharConvites(invRes.dados);
 }
 
+// Lista os pedidos de entrada com botões de aprovar e recusar.
 function desenharPedidos(pedidos) {
   pedidosLista.replaceChildren();
   pedidosVazio.hidden = pedidos.length > 0;
@@ -822,6 +870,7 @@ function desenharPedidos(pedidos) {
   }
 }
 
+// Aprova (aprovar = true) ou recusa um pedido de entrada.
 async function responderPedido(userId, aprovar) {
   if (!comunidadeAtual) return;
   mostrarAviso('');
@@ -837,6 +886,7 @@ async function responderPedido(userId, aprovar) {
   await abrirComunidade(id, false);
 }
 
+// Lista os convites ativos, com o link pronto para copiar e botão para revogar.
 function desenharConvites(convites) {
   convitesLista.replaceChildren();
   convitesVazio.hidden = convites.length > 0;
@@ -871,6 +921,7 @@ function desenharConvites(convites) {
   }
 }
 
+// Gera um novo convite e mostra o link.
 btnGerarConvite.addEventListener('click', async () => {
   if (!comunidadeAtual) return;
   mostrarAviso('');
@@ -884,6 +935,7 @@ btnGerarConvite.addEventListener('click', async () => {
   await carregarPainelDono(tokenDetalhe);
 });
 
+// Revoga um convite ativo.
 async function revogarConvite(inviteId) {
   if (!comunidadeAtual) return;
   mostrarAviso('');
@@ -897,6 +949,7 @@ async function revogarConvite(inviteId) {
 
 // --- publicações (posts) ------------------------------------------------
 
+// Monta a publicação na tela. Quem é autor ou dono vê o botão de apagar.
 function criarPostItem(p) {
   const li = el('li', 'avaliacao');
   const cabeca = el('div', 'avaliacao-cabeca');
@@ -916,6 +969,7 @@ function criarPostItem(p) {
   return li;
 }
 
+// Carrega a próxima página de publicações do grupo. reiniciar = true recomeça.
 async function carregarPosts(token, { reiniciar = false } = {}) {
   if (!comunidadeAtual) return;
   if (reiniciar) {
@@ -951,8 +1005,10 @@ async function carregarPosts(token, { reiniciar = false } = {}) {
   btnMaisPosts.hidden = postsCarregados >= postsTotal;
 }
 
+// Botão 'Ver mais' das publicações.
 btnMaisPosts.addEventListener('click', () => carregarPosts(tokenDetalhe));
 
+// Publica um texto no grupo (só membros conseguem).
 formPost.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   if (!comunidadeAtual) return;
@@ -985,6 +1041,7 @@ formPost.addEventListener('submit', async (ev) => {
   postsStatus.textContent = '';
 });
 
+// Apaga uma publicação depois de confirmar.
 async function apagarPost(postId, li, btn) {
   if (!comunidadeAtual) return;
   btn.disabled = true;
@@ -1005,6 +1062,7 @@ async function apagarPost(postId, li, btn) {
 
 // --- histórico e início -------------------------------------------------
 
+// Botão Voltar/Avançar do navegador: volta para a lista ou abre o grupo da URL.
 window.addEventListener('popstate', () => {
   fecharFormulario();
   mostrarAviso('');
@@ -1013,6 +1071,8 @@ window.addEventListener('popstate', () => {
   else mostrarExplorar(false);
 });
 
+// Verifica a sessão, mostra ou esconde os botões de quem está logado e abre a tela certa
+// conforme a URL (lista, grupo ou convite).
 async function iniciar() {
   sessao = await window.sessaoPromise;
 
@@ -1055,4 +1115,5 @@ async function iniciar() {
   }
 }
 
+// Começa ao carregar o script.
 iniciar();

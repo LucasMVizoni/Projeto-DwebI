@@ -1,6 +1,12 @@
+// Conexão com o PostgreSQL.
+// Este arquivo cria um único pool de conexões, compartilhado por todo o servidor.
 import pg from 'pg';
 
-// Em produção (Render, Railway etc.) costuma vir DATABASE_URL; em dev/Docker usamos DB_*
+// Escolhe a configuração de conexão:
+//  - Em produção (Render, Railway etc.), costuma vir DATABASE_URL, com a URL completa.
+//  - Em desenvolvimento e no Docker, usamos as variáveis separadas DB_*.
+// DB_SSL=true liga o SSL, exigido por alguns provedores. rejectUnauthorized: false
+// aceita o certificado do provedor, que não vem de uma autoridade pública.
 const config = process.env.DATABASE_URL
   ? {
       connectionString: process.env.DATABASE_URL,
@@ -14,7 +20,8 @@ const config = process.env.DATABASE_URL
       database: process.env.DB_NAME,
     };
 
-// Um único pool compartilhado por toda a aplicação
+// Um único pool compartilhado por toda a aplicação.
+// Cada consulta pega uma conexão emprestada e a devolve ao terminar.
 const pool = new pg.Pool(config);
 
 export default pool;

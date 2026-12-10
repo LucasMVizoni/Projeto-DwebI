@@ -3,8 +3,10 @@
 // só quais jogos estão em cada lista. Tudo entra na página como texto.
 import { criarCard, criarEsqueleto } from './cards.js';
 
+// Quantos jogos carregar por vez na lista aberta.
 const POR_PAGINA = 20;
 
+// Atalho para document.getElementById.
 const $ = (id) => document.getElementById(id);
 const blocoLogin = $('listas-login');
 const blocoApp = $('listas-app');
@@ -19,12 +21,15 @@ const gradeJogos = $('lista-jogos');
 const statusLista = $('lista-status');
 const botaoMais = $('lista-mais');
 
+// Estado: listas do usuário, lista aberta no momento e controle de paginação/carregamento.
 let listas = [];
 let listaAtual = null;     // { id, nome, descricao, total }
 let carregados = 0;
 let carregando = false;
+// tokenCarga muda a cada troca de lista; respostas de uma lista antiga são descartadas.
 let tokenCarga = 0;        // descarta respostas de uma lista que já não está aberta
 
+// Atalho para criar elementos com classe e texto (sempre via textContent).
 function el(tag, classe, texto) {
   const e = document.createElement(tag);
   if (classe) e.className = classe;
@@ -32,6 +37,7 @@ function el(tag, classe, texto) {
   return e;
 }
 
+// Chamada à API: envia JSON e devolve { status, dados }.
 async function api(caminho, { metodo = 'GET', corpo } = {}) {
   const resposta = await fetch(caminho, {
     method: metodo,
@@ -47,17 +53,20 @@ async function api(caminho, { metodo = 'GET', corpo } = {}) {
   return { status: resposta.status, dados };
 }
 
+// Mostra uma mensagem de aviso no topo da página de listas.
 function mostrarAviso(texto) {
   aviso.textContent = texto || '';
   aviso.hidden = !texto;
 }
 
+// Converte a resposta de erro da API em uma mensagem para o usuário.
 function mensagemDeErro(r) {
   if (r.dados && r.dados.erro) return r.dados.erro;
   if (r.status === 401) return 'Sua sessão expirou. Entre de novo.';
   return 'Algo deu errado. Tente novamente.';
 }
 
+// Lê o id da lista pela URL (?id=...).
 function idDaUrl() {
   const n = Number(new URLSearchParams(window.location.search).get('id'));
   return Number.isInteger(n) && n > 0 ? n : null;
@@ -65,6 +74,7 @@ function idDaUrl() {
 
 // --- menu ---------------------------------------------------------------
 
+// Desenha o menu lateral com as listas do usuário e marca a que está aberta.
 function desenharMenu() {
   menu.replaceChildren();
   vazio.hidden = listas.length > 0;
@@ -83,6 +93,7 @@ function desenharMenu() {
   }
 }
 
+// Busca as listas do usuário na API e desenha o menu.
 async function carregarListas() {
   const r = await api('/api/lists');
   if (r.status === 401) return false;
@@ -97,6 +108,7 @@ async function carregarListas() {
 
 // --- lista aberta -------------------------------------------------------
 
+// Volta ao estado sem lista aberta.
 function fecharLista() {
   tokenCarga++;
   listaAtual = null;
@@ -105,6 +117,7 @@ function fecharLista() {
   desenharMenu();
 }
 
+// Mostra nome e descrição da lista aberta, com a contagem de jogos.
 function atualizarCabecalho() {
   $('lista-nome').textContent = listaAtual.nome;
   $('lista-descricao').textContent = listaAtual.descricao || '';
@@ -113,6 +126,8 @@ function atualizarCabecalho() {
     `${listaAtual.total} ${listaAtual.total === 1 ? 'jogo' : 'jogos'}`;
 }
 
+// Abre uma lista: zera a grade, carrega a primeira página e atualiza a URL (?id=).
+// empurrarHistorico = false quando a mudança veio do botão Voltar, para não duplicar entradas.
 async function abrirLista(id, empurrarHistorico) {
   mostrarAviso('');
   const token = ++tokenCarga;
@@ -134,6 +149,7 @@ async function abrirLista(id, empurrarHistorico) {
   await carregarPagina(token);
 }
 
+// Carrega a próxima página de jogos da lista aberta. Ignora a resposta se a lista já mudou (token).
 async function carregarPagina(token) {
   if (carregando) return;
   carregando = true;
@@ -173,6 +189,7 @@ async function carregarPagina(token) {
   botaoMais.hidden = carregados >= d.total || d.itens.length === 0;
 }
 
+// Monta o card de um jogo da lista, com botão para remover.
 function criarItem(item) {
   // O IGDB pode ter falhado para este jogo: mostramos um cartão básico com
   // o mesmo botão de remover, assim o usuário não fica preso a um item "fantasma".
@@ -192,6 +209,7 @@ function criarItem(item) {
   });
 }
 
+// Remove um jogo da lista na API e tira o card da tela.
 async function removerJogo(igdbId, li, botao) {
   if (!listaAtual) return;
   const id = listaAtual.id;
@@ -218,6 +236,7 @@ async function removerJogo(igdbId, li, botao) {
 
 // --- ações da lista -----------------------------------------------------
 
+// Cria uma lista nova a partir do campo de nome.
 formNova.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   mostrarAviso('');
@@ -277,10 +296,12 @@ $('lista-excluir').addEventListener('click', async () => {
   history.pushState(null, '', '/listas.html');
 });
 
+// Botão 'Carregar mais' da lista aberta.
 botaoMais.addEventListener('click', () => {
   if (listaAtual) carregarPagina(tokenCarga);
 });
 
+// Botão Voltar/Avançar do navegador: reabre a lista indicada na URL.
 window.addEventListener('popstate', () => {
   const id = idDaUrl();
   if (id) abrirLista(id, false);
@@ -289,6 +310,7 @@ window.addEventListener('popstate', () => {
 
 // --- início -------------------------------------------------------------
 
+// Verifica o login: sem sessão mostra o aviso de login; com sessão carrega o menu e a lista pedida na URL.
 async function iniciar() {
   await window.sessaoPromise;
   const ok = await carregarListas();
@@ -303,4 +325,5 @@ async function iniciar() {
   if (id) abrirLista(id, false);
 }
 
+// Começa ao carregar o script.
 iniciar();

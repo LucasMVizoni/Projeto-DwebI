@@ -1,3 +1,5 @@
+// Rotas de comunidades (grupos) do GamerIndex.
+// Todas as rotas ficam sob /api/communities. Veja as observações no topo do Router abaixo.
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import pool from '../db/pool.js';
@@ -20,6 +22,7 @@ import { LISTA_GENEROS, GENEROS_SET } from '../services/traducao.js';
 // Montado em /api/communities.
 // Grupos podem ser públicos (qualquer logado entra) ou particulares (convite ou pedido).
 // Apenas o dono do grupo pode editar, apagar o grupo, gerenciar pedidos/convites ou expulsar membros.
+// Cria o roteador do Express. Ele é montado em /api/communities no app.js.
 const router = Router();
 
 const MAX_GENEROS = 10;
@@ -27,6 +30,8 @@ const MAX_JOGOS = 20;
 const MAX_CONVITES_ATIVOS = 10;
 const CODIGO_CONVITE_RE = /^[A-Za-z0-9_-]{4,32}$/;
 
+// Os blocos router.param convertem e validam os parâmetros da URL antes de cada rota.
+// paramId etc. colocam o valor validado em req.recursoId / req.targetUserId / req.postId / req.inviteId.
 router.param('id', paramId);
 router.param('userId', paramUserId);
 router.param('postId', paramPostId);
@@ -34,6 +39,10 @@ router.param('inviteId', paramInviteId);
 
 // --- validação e auxiliares ---------------------------------------------
 
+// Valida o corpo de criação (parcial = false) ou edição (parcial = true).
+// Devolve { erros, dados }: erros é uma lista de mensagens; dados traz só os campos válidos,
+// já com espaços removidos e listas sem repetições.
+// Na criação, os campos ausentes recebem valores padrão (privada = false, listas vazias).
 function validarComunidade(corpo, parcial) {
   const erros = [];
   const dados = {};
@@ -112,6 +121,9 @@ function validarComunidade(corpo, parcial) {
   return { erros, dados };
 }
 
+// Confere se todos os jogos da lista existem no IGDB.
+// Devolve o primeiro id que não foi encontrado, ou null se todos existem.
+// Usa obterJogos, que aproveita o cache do igdb.js.
 async function validarJogosIgdb(ids) {
   if (!ids || ids.length === 0) return null;
   const encontrados = await obterJogos(ids);
@@ -119,6 +131,8 @@ async function validarJogosIgdb(ids) {
   return faltando ?? null;
 }
 
+// Busca a comunidade pelo id da URL. Se não existir, responde 404 e devolve null.
+// Quem chama deve parar quando receber null (a resposta já foi enviada).
 async function exigirComunidade(req, res) {
   const { rows } = await pool.query(
     'SELECT id, nome, descricao, privada, criador_id, criado_em FROM communities WHERE id = $1',
@@ -131,6 +145,8 @@ async function exigirComunidade(req, res) {
   return rows[0];
 }
 
+// Igual a exigirComunidade, mas também confere se o usuário logado é o dono.
+// Se não for, responde 403 com a ação que foi negada e devolve null.
 async function exigirDono(req, res, acao = 'realizar esta ação') {
   const comunidade = await exigirComunidade(req, res);
   if (!comunidade) return null;
@@ -141,6 +157,7 @@ async function exigirDono(req, res, acao = 'realizar esta ação') {
   return comunidade;
 }
 
+// Verifica se o usuário participa da comunidade. Sem usuário logado, devolve false.
 async function ehMembro(communityId, userId) {
   if (!userId) return false;
   const { rows } = await pool.query(
@@ -150,6 +167,9 @@ async function ehMembro(communityId, userId) {
   return Boolean(rows[0]);
 }
 
+// Substitui todos os gêneros da comunidade pela lista nova.
+// Apaga os antigos e insere os novos de uma vez (UNNEST transforma o array em linhas).
+// Recebe o client da transação para tudo ficar no mesmo BEGIN/COMMIT.
 async function sincronizarGeneros(client, communityId, generos) {
   await client.query('DELETE FROM community_genres WHERE community_id = $1', [communityId]);
   if (generos.length > 0) {
@@ -161,6 +181,7 @@ async function sincronizarGeneros(client, communityId, generos) {
   }
 }
 
+// Substitui todos os jogos da comunidade pela lista nova (mesmo padrão de sincronizarGeneros).
 async function sincronizarJogos(client, communityId, jogos) {
   await client.query('DELETE FROM community_games WHERE community_id = $1', [communityId]);
   if (jogos.length > 0) {
@@ -172,18 +193,24 @@ async function sincronizarJogos(client, communityId, jogos) {
   }
 }
 
+// Escapa os caracteres especiais do LIKE (\, % e _) para a busca por texto ser literal.
 function escaparLike(texto) {
   return texto.replace(/[\\%_]/g, '\\$&');
 }
 
+// Rotas fixas (ex.: /genres) precisam ficar antes das rotas com /:id, senão o Express
+// interpreta 'genres' como um id.
 // --- rotas estáticas (antes de /:id) ------------------------------------
 
 // GET /api/communities/genres  ->  200
+// Lista de gêneros aceitos, para o frontend montar os filtros e a escolha no formulário.
 router.get('/genres', (req, res) => {
   res.status(200).json(LISTA_GENEROS);
 });
 
 // POST /api/communities/invites/:codigo/accept  ->  200 | 201 | 400 | 401 | 404
+// Aceita um convite pelo código. Cria o membro (ou não faz nada se já for membro) e
+// remove o pedido pendente, se existir. Tudo numa transação.
 router.post('/invites/:codigo/accept', requireAuth, asyncHandler(async (req, res) => {
   const codigo = String(req.params.codigo || '').trim();
   if (!CODIGO_CONVITE_RE.test(codigo)) {
@@ -232,6 +259,9 @@ router.post('/invites/:codigo/accept', requireAuth, asyncHandler(async (req, res
 // --- listagem e criação -------------------------------------------------
 
 // GET /api/communities?q=&genero=&filtro=minhas&limit=20&offset=0  ->  200 | 400 | 401
+// Lista comunidades com busca por nome/descrição, filtro por gênero e paginação.
+// filtro=minhas mostra só as comunidades do usuário logado (exige login).
+// optionalAuth: se houver token válido, req.user existe; senão, a rota segue como visitante.
 router.get('/', optionalAuth, asyncHandler(async (req, res) => {
   const pag = lerPaginacao(req.query, { limitePadrao: 20, limiteMax: 50 });
   if (pag.erro) return res.status(400).json({ erro: pag.erro });
@@ -306,6 +336,8 @@ router.get('/', optionalAuth, asyncHandler(async (req, res) => {
 }));
 
 // POST /api/communities  ->  201 | 400 | 401 | 404 | 409 | 502 | 503
+// Cria uma comunidade. O criador vira membro automaticamente.
+// Os jogos são conferidos no IGDB antes de gravar. Nome repetido gera 409 (código 23505 do Postgres).
 router.post('/', requireAuth, asyncHandler(async (req, res) => {
   const { erros, dados } = validarComunidade(req.body ?? {}, false);
   if (erros.length) {
@@ -360,6 +392,9 @@ router.post('/', requireAuth, asyncHandler(async (req, res) => {
 // --- detalhe, edição e exclusão -----------------------------------------
 
 // GET /api/communities/:id  ->  200 | 400 | 404
+// Detalhe de uma comunidade: dados, gêneros, contadores e (se houver acesso) jogos e membros.
+// Comunidade particular sem acesso: devolve os dados básicos com acesso_restrito = true e listas vazias.
+// Se o IGDB estiver fora do ar, a página abre mesmo assim, só sem os dados dos jogos.
 router.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
   const userId = req.user?.id ?? null;
   const { rows } = await pool.query(
@@ -437,6 +472,7 @@ router.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
 }));
 
 // PATCH /api/communities/:id  ->  200 | 400 | 401 | 403 | 404 | 409 | 502 | 503
+// Edição parcial. Só o dono pode editar. Se o grupo deixar de ser particular, os pedidos pendentes são apagados.
 router.patch('/:id', requireAuth, asyncHandler(async (req, res) => {
   const corpo = req.body ?? {};
   const { erros, dados } = validarComunidade(corpo, true);
@@ -494,6 +530,7 @@ router.patch('/:id', requireAuth, asyncHandler(async (req, res) => {
 }));
 
 // DELETE /api/communities/:id  ->  204 | 400 | 401 | 403 | 404
+// Apaga a comunidade. Só o dono pode. Membros, posts, jogos etc. somem junto (ON DELETE CASCADE no banco).
 router.delete('/:id', requireAuth, asyncHandler(async (req, res) => {
   const comunidade = await exigirDono(req, res, 'apagar o grupo');
   if (!comunidade) return;
@@ -506,6 +543,10 @@ router.delete('/:id', requireAuth, asyncHandler(async (req, res) => {
 
 // POST /api/communities/:id/join  ->  200 | 201 | 202 | 400 | 401 | 403 | 404
 // Público: entra direto (201). Particular: entra com { codigo } (201) ou cria pedido (202).
+// Entrar na comunidade.
+// Pública: entra direto (201).
+// Particular com código de convite válido: entra (201).
+// Particular sem código: cria um pedido para o dono aprovar (202).
 router.post('/:id/join', requireAuth, asyncHandler(async (req, res) => {
   const comunidade = await exigirComunidade(req, res);
   if (!comunidade) return;
@@ -564,6 +605,7 @@ router.post('/:id/join', requireAuth, asyncHandler(async (req, res) => {
 }));
 
 // DELETE /api/communities/:id/members/me  ->  204 | 400 | 401 | 404
+// O próprio usuário sai do grupo. O dono não pode sair; deve apagar o grupo.
 router.delete('/:id/members/me', requireAuth, asyncHandler(async (req, res) => {
   const comunidade = await exigirComunidade(req, res);
   if (!comunidade) return;
@@ -584,6 +626,7 @@ router.delete('/:id/members/me', requireAuth, asyncHandler(async (req, res) => {
 
 // DELETE /api/communities/:id/members/:userId  ->  204 | 400 | 401 | 403 | 404
 // Expulsar alguém: apenas o dono do grupo pode expulsar, e só do grupo que é dono.
+// Expulsa um membro. Só o dono, e só do grupo que ele criou.
 router.delete('/:id/members/:userId', requireAuth, asyncHandler(async (req, res) => {
   const comunidade = await exigirDono(req, res, 'expulsar membros');
   if (!comunidade) return;
@@ -605,6 +648,7 @@ router.delete('/:id/members/:userId', requireAuth, asyncHandler(async (req, res)
 // --- pedidos de entrada (grupos particulares) ---------------------------
 
 // GET /api/communities/:id/requests  ->  200 | 400 | 401 | 403 | 404
+// Lista os pedidos de entrada pendentes (só o dono vê).
 router.get('/:id/requests', requireAuth, asyncHandler(async (req, res) => {
   const comunidade = await exigirDono(req, res, 'ver os pedidos de entrada');
   if (!comunidade) return;
@@ -621,6 +665,7 @@ router.get('/:id/requests', requireAuth, asyncHandler(async (req, res) => {
 }));
 
 // POST /api/communities/:id/requests/:userId/approve  ->  200 | 400 | 401 | 403 | 404
+// O dono aprova um pedido: remove o pedido e torna a pessoa membro, numa transação.
 router.post('/:id/requests/:userId/approve', requireAuth, asyncHandler(async (req, res) => {
   const comunidade = await exigirDono(req, res, 'aprovar pedidos');
   if (!comunidade) return;
@@ -655,6 +700,7 @@ router.post('/:id/requests/:userId/approve', requireAuth, asyncHandler(async (re
 
 // DELETE /api/communities/:id/requests/:userId  ->  204 | 400 | 401 | 403 | 404
 // O dono recusa qualquer pedido; o próprio usuário pode cancelar seu pedido.
+// Remove um pedido: o dono recusa, ou o próprio solicitante cancela.
 router.delete('/:id/requests/:userId', requireAuth, asyncHandler(async (req, res) => {
   const comunidade = await exigirComunidade(req, res);
   if (!comunidade) return;
@@ -678,6 +724,7 @@ router.delete('/:id/requests/:userId', requireAuth, asyncHandler(async (req, res
 // --- convites (grupos particulares) -------------------------------------
 
 // GET /api/communities/:id/invites  ->  200 | 400 | 401 | 403 | 404
+// Lista os convites ativos do grupo (só o dono).
 router.get('/:id/invites', requireAuth, asyncHandler(async (req, res) => {
   const comunidade = await exigirDono(req, res, 'gerenciar convites');
   if (!comunidade) return;
@@ -693,6 +740,8 @@ router.get('/:id/invites', requireAuth, asyncHandler(async (req, res) => {
 }));
 
 // POST /api/communities/:id/invites  ->  201 | 400 | 401 | 403 | 404
+// Gera um código de convite aleatório. Há um limite de convites ativos por grupo.
+// crypto.randomBytes gera bytes aleatórios seguros; base64url deixa o código pronto para a URL.
 router.post('/:id/invites', requireAuth, asyncHandler(async (req, res) => {
   const comunidade = await exigirDono(req, res, 'gerar convites');
   if (!comunidade) return;
@@ -716,6 +765,7 @@ router.post('/:id/invites', requireAuth, asyncHandler(async (req, res) => {
 }));
 
 // DELETE /api/communities/:id/invites/:inviteId  ->  204 | 400 | 401 | 403 | 404
+// Revoga um convite (só o dono).
 router.delete('/:id/invites/:inviteId', requireAuth, asyncHandler(async (req, res) => {
   const comunidade = await exigirDono(req, res, 'revogar convites');
   if (!comunidade) return;
@@ -733,6 +783,8 @@ router.delete('/:id/invites/:inviteId', requireAuth, asyncHandler(async (req, re
 // --- publicações (posts) ------------------------------------------------
 
 // GET /api/communities/:id/posts?limit=20&offset=0  ->  200 | 400 | 401 | 403 | 404
+// Lista as publicações do grupo, da mais nova para a mais antiga.
+// Grupo particular: só membros podem ver.
 router.get('/:id/posts', optionalAuth, asyncHandler(async (req, res) => {
   const pag = lerPaginacao(req.query, { limitePadrao: 20, limiteMax: 50 });
   if (pag.erro) return res.status(400).json({ erro: pag.erro });
@@ -767,6 +819,7 @@ router.get('/:id/posts', optionalAuth, asyncHandler(async (req, res) => {
 }));
 
 // POST /api/communities/:id/posts  ->  201 | 400 | 401 | 403 | 404
+// Cria uma publicação. Só membros podem publicar; o texto tem de 1 a 2000 caracteres.
 router.post('/:id/posts', requireAuth, asyncHandler(async (req, res) => {
   const comunidade = await exigirComunidade(req, res);
   if (!comunidade) return;
@@ -793,6 +846,7 @@ router.post('/:id/posts', requireAuth, asyncHandler(async (req, res) => {
 
 // DELETE /api/communities/:id/posts/:postId  ->  204 | 400 | 401 | 403 | 404
 // Autor do post ou dono da comunidade pode apagar o post.
+// Apaga uma publicação. Podem apagar: o autor do post ou o dono do grupo.
 router.delete('/:id/posts/:postId', requireAuth, asyncHandler(async (req, res) => {
   const comunidade = await exigirComunidade(req, res);
   if (!comunidade) return;
@@ -813,4 +867,5 @@ router.delete('/:id/posts/:postId', requireAuth, asyncHandler(async (req, res) =
   res.status(204).end();
 }));
 
+// Exporta o roteador para ser montado no app.js.
 export default router;

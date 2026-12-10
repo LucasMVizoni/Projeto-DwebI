@@ -1,3 +1,5 @@
+// Ponto de entrada do servidor.
+// Carrega o .env, confere a configuração, cria o admin (se houver SENHA_ADMIN) e sobe o servidor.
 import 'dotenv/config';
 import fs from 'node:fs';
 import https from 'node:https';
@@ -7,11 +9,15 @@ import pool from './db/pool.js';
 
 const PORT = process.env.PORT || 3000;
 
+// Sem um segredo forte, qualquer um poderia forjar um token. Por isso o servidor não sobe.
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   console.error('Defina JWT_SECRET no .env (mínimo de 32 caracteres).');
   process.exit(1);
 }
 
+// Cria ou atualiza o usuário administrador com a senha de SENHA_ADMIN.
+// Se a variável não existir, não faz nada. Roda a cada inicialização, então a senha
+// do admin sempre bate com o valor atual de SENHA_ADMIN.
 async function garantirAdmin() {
   const senha = process.env.SENHA_ADMIN;
   if (!senha) return;
@@ -26,6 +32,7 @@ async function garantirAdmin() {
 
 await garantirAdmin();
 
+// Com SSL_KEY e SSL_CERT definidos, sobe em HTTPS (desenvolvimento local, com mkcert).
 const temCertificados = Boolean(process.env.SSL_KEY && process.env.SSL_CERT);
 
 if (temCertificados) {

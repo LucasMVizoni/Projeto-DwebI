@@ -1,6 +1,8 @@
+// Botão de tema claro/escuro. A escolha fica salva no localStorage (chave 'tema').
 const botaoTema = document.getElementById('theme-toggle');
 
 // Mantém --header-h atualizado para a barra de busca grudar logo abaixo do menu fixo
+// Mantém --header-h atualizado para a barra de busca grudar logo abaixo do menu fixo.
 const cabecalho = document.querySelector('.header');
 if (cabecalho) {
   const atualizarAlturaHeader = () => {
@@ -24,6 +26,8 @@ botaoTema.addEventListener('click', () => {
 
 // Sessão: pergunta ao servidor quem está logado (o cookie vai sozinho).
 // Resolve com o usuário, ou null se não houver login.
+// Sessão: pergunta ao servidor quem está logado (o cookie vai sozinho).
+// Resolve com o usuário, ou null se não houver login.
 async function carregarSessao() {
   try {
     const resposta = await fetch('/api/auth/me');
@@ -34,9 +38,11 @@ async function carregarSessao() {
 }
 
 // Outros scripts (como o auth.js) esperam por esta promessa
+// Outros scripts (como o auth.js) esperam por esta promessa.
 window.sessaoPromise = carregarSessao();
 
 // Se houver usuário logado, o botão LOGIN mostra o nome e aparece "sair"
+// Se houver usuário logado, o botão LOGIN mostra o nome e aparece 'sair'.
 window.sessaoPromise.then((usuario) => {
   if (!usuario) return;
 

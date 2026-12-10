@@ -1,14 +1,17 @@
+// Elementos da página de login/cadastro usados pelo script.
 const msg = document.getElementById('auth-msg');
 const formLogin = document.getElementById('form-login');
 const formCadastro = document.getElementById('form-cadastro');
 const abaEntrar = document.getElementById('tab-entrar');
 const abaCadastro = document.getElementById('tab-cadastro');
 
+// Mostra uma mensagem de erro acima do formulário.
 function mostrarErro(texto) {
   msg.textContent = texto;
   msg.hidden = false;
 }
 
+// Esconde a mensagem de erro.
 function limparErro() {
   msg.hidden = true;
   msg.textContent = '';
@@ -24,6 +27,7 @@ function mostrarAba(cadastro) {
   history.replaceState(null, '', cadastro ? '#cadastro' : '#');
 }
 
+// Os botões de aba trocam entre o formulário de entrar e o de cadastro.
 abaEntrar.addEventListener('click', () => mostrarAba(false));
 abaCadastro.addEventListener('click', () => mostrarAba(true));
 if (location.hash === '#cadastro') mostrarAba(true);
@@ -45,6 +49,8 @@ async function chamarApi(caminho, corpo) {
 }
 
 // Mantém o botão desativado enquanto a requisição está em andamento
+// Desativa o botão de envio enquanto a ação roda, para evitar envios duplicados.
+// Recebe a função 'acao' (uma Promise) e reativa o botão ao final, mesmo com erro.
 async function enviando(form, acao) {
   const botao = form.querySelector('button[type="submit"]');
   botao.disabled = true;
@@ -59,11 +65,14 @@ async function enviando(form, acao) {
 
 // Depois de entrar, volta para a página de onde o usuário veio (?voltar=/jogo.html?id=1).
 // Só aceita caminhos do próprio site, para ninguém usar o login para redirecionar para fora.
+// Depois de entrar, volta para a página de onde o usuário veio (?voltar=/jogo.html?id=1).
+// Só aceita caminhos do próprio site, para ninguém usar o login para redirecionar para fora.
 function destinoApos() {
   const voltar = new URLSearchParams(window.location.search).get('voltar');
   return voltar && /^\/(?![\/\\])/.test(voltar) ? voltar : '/';
 }
 
+// Envia e-mail e senha para a API. Em caso de sucesso, o servidor grava o cookie e redirecionamos.
 async function entrar(email, senha) {
   const { status, dados } = await chamarApi('/api/auth/login', { email, senha });
 
@@ -78,6 +87,7 @@ async function entrar(email, senha) {
   }
 }
 
+// Envio do formulário de entrar: valida o preenchimento e chama entrar().
 formLogin.addEventListener('submit', (evento) => {
   evento.preventDefault();
   limparErro();
@@ -86,6 +96,7 @@ formLogin.addEventListener('submit', (evento) => {
   enviando(formLogin, () => entrar(email, senha));
 });
 
+// Envio do formulário de cadastro: valida nome, e-mail, senha e confirmação antes de chamar a API.
 formCadastro.addEventListener('submit', (evento) => {
   evento.preventDefault();
   limparErro();
@@ -116,6 +127,7 @@ formCadastro.addEventListener('submit', (evento) => {
 });
 
 // Quem já está logado não precisa ver esta página
+// Quem já está logado não precisa ver esta página: redireciona para a inicial.
 window.sessaoPromise.then((usuario) => {
   if (usuario) window.location.href = destinoApos();
 });
